@@ -11,6 +11,7 @@ import { SyncProgress } from "./progress";
 import { CommonTask, Conflict, ConflictStrategy, SyncChange } from "./types";
 import { storageIdForCalendar } from "../utils/calendarStorageId";
 import { calendarLabel } from "../utils/calendarLabel";
+import { preferServerRule } from "../tasks/recurrenceText";
 
 export interface SyncResult {
 	calendarName: string;
@@ -86,6 +87,7 @@ export class SyncEngine {
 			const caldavTasks = await this.caldavAdapter.fetchTasks(idMapping);
 			const obsidianTasks = await this.obsidianAdapter.fetchTasks();
 			const baseline = this.getOrSeedBaseline(obsidianTasks, caldavTasks, idMapping);
+			this.keepServerRecurrenceRules(obsidianTasks, baseline, caldavTasks);
 
 			const changeset = diff(obsidianTasks, caldavTasks, baseline, this.conflictStrategy());
 			const applicable = applicableChanges(changeset, this.direction());
@@ -175,6 +177,28 @@ export class SyncEngine {
 		if (Object.keys(idMapping.taskIdToCaldavUid).length === 0) return baseline;
 
 		return this.seedBaselineFromIdMapping(obsidianTasks, caldavTasks, idMapping);
+	}
+
+	/**
+	 * The vault's 🔁 text cannot express every RRULE, so a rule read back from
+	 * it can differ from the server's while meaning the user changed nothing.
+	 * Swap in the server's verbatim rule for those tasks, so the diff does not
+	 * push a lossy rule over the server's.
+	 */
+	private keepServerRecurrenceRules(
+		obsidianTasks: CommonTask[],
+		baseline: CommonTask[],
+		caldavTasks: CommonTask[],
+	): void {
+		const baselineByUid = new Map(baseline.map((t) => [t.uid, t]));
+		const caldavByUid = new Map(caldavTasks.map((t) => [t.uid, t]));
+
+		for (const task of obsidianTasks) {
+			const serverTask = baselineByUid.get(task.uid) ?? caldavByUid.get(task.uid);
+			if (serverTask) {
+				task.recurrenceRule = preferServerRule(task.recurrenceRule, serverTask.recurrenceRule);
+			}
+		}
 	}
 
 	private seedBaselineFromIdMapping(

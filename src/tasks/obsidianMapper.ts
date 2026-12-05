@@ -1,7 +1,7 @@
-import { RRule } from 'rrule';
 import { CommonTask, TaskStatus, TaskPriority } from '../sync/types';
 import { ObsidianTask } from './obsidianTasksWrapper';
 import { stripInlineTags } from '../utils/inlineTags';
+import { recurrenceTextToRule, ruleToRecurrenceText } from './recurrenceText';
 
 /**
  * Maps between obsidian-tasks Task objects and CommonTask.
@@ -78,7 +78,7 @@ export class ObsidianMapper {
     }
 
     if (task.recurrenceRule) {
-      const text = this.rruleToText(task.recurrenceRule);
+      const text = ruleToRecurrenceText(task.recurrenceRule);
       if (text) {
         line += ` 🔁 ${text}`;
       }
@@ -117,7 +117,7 @@ export class ObsidianMapper {
     }
 
     if (task.recurrenceRule) {
-      const text = this.rruleToText(task.recurrenceRule);
+      const text = ruleToRecurrenceText(task.recurrenceRule);
       if (text) {
         line += ` [repeat:: ${text}]`;
       }
@@ -206,12 +206,7 @@ export class ObsidianMapper {
    */
   private extractRecurrenceRule(recurrence: { toText(): string }): string {
     try {
-      const text = recurrence.toText();
-      if (!text) return '';
-      // Strip "when done" suffix — obsidian-tasks specific, not part of RRULE
-      const cleanText = text.replace(/\s+when\s+done\s*$/i, '');
-      const rule = RRule.fromText(cleanText);
-      return rule.toString().replace(/^RRULE:/, '');
+      return recurrenceTextToRule(recurrence.toText());
     } catch {
       return '';
     }
@@ -225,17 +220,5 @@ export class ObsidianMapper {
     if (typeof date === 'string') return date;
     if (typeof date.format === 'function') return date.format('YYYY-MM-DD');
     return null;
-  }
-
-  /**
-   * Convert an RRULE string to obsidian-tasks human-readable format.
-   */
-  private rruleToText(rruleStr: string): string {
-    try {
-      const rule = RRule.fromString(`RRULE:${rruleStr}`);
-      return rule.toText();
-    } catch {
-      return '';
-    }
   }
 }

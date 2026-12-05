@@ -1382,6 +1382,57 @@ describe('SyncEngine', () => {
     });
   });
 
+  describe('recurrence the 🔁 text cannot express', () => {
+    it.each([
+      ['FREQ=MONTHLY;BYSETPOS=-1;BYDAY=SU,MO,TU,WE,TH,FR,SA', 'every month on Monday, Tuesday, Wednesday, Thursday, Friday, Saturday, Sunday'],
+      ['FREQ=YEARLY;INTERVAL=2;BYMONTH=4', 'every 2 years April'],
+      ['FREQ=WEEKLY;INTERVAL=8', 'every 8 weeks'],
+    ])('pushes nothing when neither side changed %s', async (serverRule, vaultText) => {
+      const baseline: CommonTask = {
+        uid: 'task-001',
+        title: 'Recurring task',
+        status: 'TODO',
+        dueDate: '2026-12-31',
+        startDate: null,
+        scheduledDate: null,
+        completedDate: null,
+        priority: 'none',
+        tags: [],
+        recurrenceRule: serverRule,
+        body: '',
+      };
+      const obsTask = makeObsidianTask({
+        description: 'Recurring task',
+        id: 'task-001',
+        tags: [],
+        dueDate: '2026-12-31',
+        originalMarkdown: `- [ ] Recurring task 📅 2026-12-31 🔁 ${vaultText} 🆔 task-001`,
+        recurrence: { toText: () => vaultText } as ObsidianTask['recurrence'],
+      });
+      const vtodo = makeCalObj('caldav-uid-001', 'Recurring task', [
+        'DUE;VALUE=DATE:20261231',
+        `RRULE:${serverRule}`,
+      ]);
+
+      mockGetAllTasksWithBody.mockResolvedValue(withBody(obsTask));
+      mockFetchVTODOs.mockResolvedValue([vtodo]);
+      mockGetBaseline.mockReturnValue([baseline]);
+      mockGetIdMapping.mockReturnValue({
+        taskIdToCaldavUid: { 'task-001': 'caldav-uid-001' },
+        caldavUidToTaskId: { 'caldav-uid-001': 'task-001' },
+      });
+
+      const engine = new SyncEngine(new App(), makeCalendarMapping(), makeSettings());
+      await engine.initialize();
+      const result = await engine.sync();
+
+      expect(result.success).toBe(true);
+      expect(result.updated.toCalDAV).toBe(0);
+      expect(result.updated.toObsidian).toBe(0);
+      expect(mockUpdateVTODO).not.toHaveBeenCalled();
+    });
+  });
+
   describe('recurring completion ID mapping', () => {
     it('transfers CalDAV UID from old task to new task on recurring completion', async () => {
       const baseline: CommonTask = {
