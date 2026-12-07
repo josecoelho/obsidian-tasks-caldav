@@ -2,10 +2,26 @@
 
 ## Unreleased
 
+### Features
+
+- **Task statuses follow your obsidian-tasks status settings.** The plugin now reads statuses by type and writes your configured symbol for each (e.g. `- [-]` for cancelled), and a line whose status did not change keeps its own symbol, so custom symbols survive server updates. With the new per-calendar **Sync in-progress and cancelled statuses** setting, `[/]` syncs as `IN-PROCESS` and `[-]` as `CANCELLED` both ways. It is on for newly added calendars; existing calendars keep syncing in progress as open and cancelled as done until you turn it on. Keep it off for servers that only store open or done, such as Vikunja ([setup notes](docs/servers/vikunja.md)). Previously a server-cancelled task was written to the vault as open, a vault `[-]` task was pushed as `COMPLETED`, and ID write-back rewrote `[-]` as `[x]`. Earlier versions showed server-cancelled tasks as open `[ ]`: when you turn the setting on, one still open in your vault may be reopened on the server to match.
+
 ### Bug Fixes
 
-- **Fixed off-by-one priority mapping.** obsidian-tasks encodes priority as an enum where `None` sits mid-range, so every level was shifted: tasks without a priority were pushed as `PRIORITY:5` (arriving as `!!` in Apple Reminders, and coming back on every sync), and 🔺 Highest tasks lost their priority entirely (#161).
-- **Task statuses follow your obsidian-tasks status settings.** The plugin now reads statuses by type and writes your configured symbol for each (e.g. `- [-]` for cancelled), and a line whose status did not change keeps its own symbol, so custom symbols survive server updates. With the new per-calendar **Sync in-progress and cancelled statuses** setting, `[/]` syncs as `IN-PROCESS` and `[-]` as `CANCELLED` both ways. It is on for newly added calendars; existing calendars keep syncing in progress as open and cancelled as done until you turn it on. Keep it off for servers that only store open or done, such as Vikunja ([setup notes](docs/servers/vikunja.md)). Previously a server-cancelled task was written to the vault as open, a vault `[-]` task was pushed as `COMPLETED`, and ID write-back rewrote `[-]` as `[x]`. Earlier versions showed server-cancelled tasks as open `[ ]`: when you turn the setting on, one still open in your vault may be reopened on the server to match.
+- **Setting the obsidian-tasks global filter to your sync tag no longer deletes your server tasks.** obsidian-tasks strips its global filter from a task's tags, so with the two set to the same tag no task matched and the next sync deleted every task from the server (#155 — thanks @ebakerisu14).
+- **Fixed off-by-one priority mapping.** obsidian-tasks encodes priority as an enum where `None` sits mid-range, so every level was shifted: tasks without a priority were pushed as `PRIORITY:5` (arriving as `!!` in Apple Reminders, and coming back on every sync), and 🔺 Highest tasks lost their priority entirely (#161 — thanks @riesjart).
+- **Priority is written back into the vault.** A priority set on the server now reaches the task line, and a server update no longer erases a priority the line already had (#171 — thanks @riesjart).
+- **Unchecking a task completed on the server reopens it there.** Previously the server kept it completed and the next sync completed it in the vault again (#172 — thanks @riesjart).
+- **A completion pulled from the server keeps the server's other edits.** A due date or notes changed together with the completion now reach the vault, instead of the notes being dropped and the old version pushed back (#174 — thanks @riesjart).
+- **Issue references in a task title no longer pile up.** `#42` or `#123;` were written back as tags, adding another copy on every sync (#177 — thanks @riesjart).
+
+## 1.6.1
+
+### Bug Fixes
+
+- **New tasks section** setting is shown in the settings tab (#142 — thanks @LukasWestholt).
+- The dump command works with URL-pinned calendars and Open-Xchange (#138 — thanks @LukasWestholt).
+- Creating a task on a server that answers `200 OK` (DavMail overwriting an existing object) is treated as success (#143 — thanks @ebakerisu14).
 
 ## 1.6.0
 

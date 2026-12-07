@@ -169,7 +169,6 @@ If your server tasks have no matching `CATEGORIES` (for example, tasks created f
 
 ## Known limitations
 
-- **Priority round-trip is lossy** — obsidian-tasks uses emoji-based priorities (⏫🔼🔽) while CalDAV uses numeric PRIORITY (1-9). Obsidian→CalDAV maps correctly, but CalDAV→Obsidian does not write priority emojis back into the task markdown.
 - **Internal obsidian-tasks API** — This plugin accesses obsidian-tasks' internal `getTasks()` method, which is not part of the official public API. Future obsidian-tasks updates could break this integration.
 
 ## Tested CalDAV servers
