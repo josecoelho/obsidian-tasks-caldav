@@ -5,6 +5,7 @@ import { CommonTask } from '../../src/sync/types';
 import { IdMapping } from '../../src/types';
 import { FetchHttpClient } from '../helpers/fetchHttpClient';
 import { RADICALE, createIsolatedCalendar } from '../helpers/radicaleSetup';
+import { describeStatusRoundTrip } from '../helpers/statusRoundTrip';
 
 const emptyIdMapping: IdMapping = { taskIdToCaldavUid: {}, caldavUidToTaskId: {} };
 
@@ -609,3 +610,5 @@ describe('CalDAVAdapter E2E', () => {
     });
   });
 });
+
+describeStatusRoundTrip(makeClient);
