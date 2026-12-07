@@ -35,3 +35,17 @@ export async function removeLineContaining(filePath: string, text: string): Prom
     await app.vault.modify(f as any, kept);
   }, { filePath, text });
 }
+
+/** Read a vault file's full text (empty string if missing). */
+export async function readVaultFile(filePath: string): Promise<string> {
+  return browser.executeObsidian(async ({ app }, p) => {
+    const f = app.vault.getAbstractFileByPath(p);
+    return f ? app.vault.read(f as any) : '';
+  }, filePath);
+}
+
+/** The first line of a vault file containing `text` (empty string if none). */
+export async function findVaultLine(filePath: string, text: string): Promise<string> {
+  const body = await readVaultFile(filePath);
+  return body.split('\n').find((l: string) => l.includes(text)) ?? '';
+}

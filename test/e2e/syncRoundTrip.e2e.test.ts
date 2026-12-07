@@ -484,7 +484,7 @@ describe('Sync round-trip E2E', () => {
 
     // Generate Obsidian markdown (mapper uses task.uid for 🆔)
     const taskWithId = { ...task, uid: 'test-id-123' };
-    const markdown = obsidianMapper.toMarkdown(taskWithId, 'sync');
+    const markdown = obsidianMapper.toMarkdown(taskWithId, { syncTag: 'sync' });
 
     expect(markdown).toContain('- [ ] Test markdown gen');
     expect(markdown).toContain('🆔 test-id-123');

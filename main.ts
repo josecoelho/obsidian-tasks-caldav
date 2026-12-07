@@ -265,11 +265,11 @@ export default class CalDAVSyncPlugin extends Plugin {
 
 	private syncProgress(progress?: SyncProgress): void {
 		this.statusBar.empty();
-		this.statusBar.createSpan({ text: 'CalDAV:' });
 		if (!progress) {
-			this.statusBar.createSpan({ text: ' syncing…' });
+			this.statusBar.createSpan({ text: 'CalDAV: syncing…' });
 			return;
 		}
+		this.statusBar.createSpan({ text: 'CalDAV:' });
 		this.renderDirection('←', progress.pullDone, progress.pullTotal);
 		this.renderDirection('→', progress.pushDone, progress.pushTotal);
 	}
@@ -341,6 +341,7 @@ class CalDAVSettingTab extends PluginSettingTab {
 					this.plugin.settings.calendars.push({
 						obsidianTag: '',
 						caldavCategory: '',
+						syncAllStatuses: true,
 						calendarName: '',
 						serverUrl: '',
 						username: '',
@@ -505,6 +506,16 @@ class CalDAVSettingTab extends PluginSettingTab {
 					calendar.caldavCategory = value;
 					await this.plugin.saveSettings();
 					updateHint();
+				}));
+
+		new Setting(containerEl)
+			.setName('Sync in-progress and cancelled statuses')
+			.setDesc('Keep in progress and cancelled tasks as such on the server. Turn off for servers that only store tasks as open or done (see the server notes in the readme); in progress then syncs as open and cancelled as done.')
+			.addToggle(toggle => toggle
+				.setValue(calendar.syncAllStatuses ?? false)
+				.onChange(async (value) => {
+					calendar.syncAllStatuses = value;
+					await this.plugin.saveSettings();
 				}));
 
 		let hintEl: HTMLElement | null = null;

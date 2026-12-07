@@ -8,7 +8,7 @@ export interface CalendarObject {
 }
 
 import ICAL from 'ical.js';
-import { CommonTask } from '../sync/types';
+import { CommonTask, StatusSet, TaskStatus, inStatusSet } from '../sync/types';
 import { extractInlineTags, stripInlineTags } from '../utils/inlineTags';
 
 /** Fields returned by vtodoToTask — everything except uid, which is extracted separately */
@@ -36,6 +36,8 @@ const RECUR_DESIGN = (ICAL.design.icalendar.value as Record<string, RecurValueDe
  * component — never from a sibling VTIMEZONE or a nested VALARM.
  */
 export class VTODOMapper {
+  constructor(private readonly statusSet: StatusSet = 'all') {}
+
   /**
    * Convert a CommonTask to a VTODO iCalendar string.
    *
@@ -124,15 +126,24 @@ export class VTODOMapper {
   }
 
   /**
-   * An open task (TODO) never overwrites the server's STATUS on update:
-   * obsidian-tasks has no in-progress checkbox, so IN-PROCESS is kept as-is
-   * and NEEDS-ACTION passes through. Only terminal states are written
-   * (DONE→COMPLETED, CANCELLED→CANCELLED). A fresh VTODO always states TODO as
-   * NEEDS-ACTION since there is nothing to preserve.
+   * Write STATUS only when the server's own status differs within this
+   * calendar's status set, so an open/done calendar leaves a server's
+   * IN-PROCESS or CANCELLED alone. Leaving COMPLETED standing on a task
+   * reopened in the vault made the server keep reporting it as done, which
+   * pulled the completion back on the next sync. Moving a started or finished
+   * task back to NEEDS-ACTION also drops its stale PERCENT-COMPLETE.
    */
   private applyStatus(vtodo: ICAL.Component, status: CommonTask['status'], isUpdate: boolean): void {
-    if (isUpdate && status === 'TODO') return;
+    if (isUpdate && this.statusOf(vtodo) === status) return;
+    if (isUpdate && status === 'TODO') {
+      vtodo.removeAllProperties('percent-complete');
+    }
     vtodo.updatePropertyWithValue('status', this.mapStatusToVTODO(status));
+  }
+
+  private statusOf(vtodo: ICAL.Component): TaskStatus {
+    const status = this.mapStatusFromVTODO(this.stringValue(vtodo, 'status') || 'NEEDS-ACTION');
+    return inStatusSet(status, this.statusSet);
   }
 
   /**
@@ -212,7 +223,7 @@ export class VTODOMapper {
 
     return {
       title: stripInlineTags(summary) || 'Untitled Task',
-      status: this.mapStatusFromVTODO(this.stringValue(component, 'status') || 'NEEDS-ACTION') as CommonTask['status'],
+      status: this.statusOf(component),
       dueDate: this.extractDate(component, 'due'),
       scheduledDate: this.extractDate(component, 'dtstart'),
       startDate: null,
@@ -314,6 +325,8 @@ export class VTODOMapper {
     switch (status) {
       case 'TODO':
         return 'NEEDS-ACTION';
+      case 'IN_PROGRESS':
+        return 'IN-PROCESS';
       case 'DONE':
         return 'COMPLETED';
       case 'CANCELLED':
@@ -324,17 +337,14 @@ export class VTODOMapper {
   }
 
   /**
-   * Map VTODO status to Obsidian task status. IN-PROCESS maps to TODO because
-   * obsidian-tasks has no in-progress checkbox: mapping it to a distinct state
-   * created a permanent phantom diff that rewrote NEEDS-ACTION over the server's
-   * IN-PROCESS on every sync. The write path preserves IN-PROCESS instead.
+   * Map VTODO status to Obsidian task status.
    */
-  private mapStatusFromVTODO(status: string): string {
+  private mapStatusFromVTODO(status: string): TaskStatus {
     switch (status) {
       case 'NEEDS-ACTION':
         return 'TODO';
       case 'IN-PROCESS':
-        return 'TODO';
+        return 'IN_PROGRESS';
       case 'COMPLETED':
         return 'DONE';
       case 'CANCELLED':
