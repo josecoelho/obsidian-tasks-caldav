@@ -1367,7 +1367,7 @@ END:VTODO`;
       const task = mapper.vtodoToTask(
         vtodoWith('water the plants #sync', 'chores/garden'),
       );
-      const md = new ObsidianMapper().toMarkdown({ ...task, uid: 'id-1' }, '#sync');
+      const md = new ObsidianMapper().toMarkdown({ ...task, uid: 'id-1' }, { syncTag: '#sync' });
       expect((md.match(/#sync/g) || []).length).toBe(1);
       expect((md.match(/#chores\/garden/g) || []).length).toBe(1);
       expect(md).toContain('water the plants');

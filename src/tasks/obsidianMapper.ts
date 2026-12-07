@@ -1,6 +1,6 @@
 import { RRule } from 'rrule';
 import { CommonTask, StatusSet, TaskStatus, TaskPriority, inStatusSet } from '../sync/types';
-import { ObsidianTask } from './obsidianTasksWrapper';
+import { ObsidianTask, TasksPluginConfig } from './obsidianTasksWrapper';
 import { DEFAULT_STATUS_SYMBOLS, StatusSymbols } from './statusSymbols';
 import { stripInlineTags } from '../utils/inlineTags';
 
@@ -15,6 +15,21 @@ const PRIORITY_SIGNIFIERS: Record<TaskPriority, string> = {
   medium: '🔼',
   high: '⏫',
   highest: '🔺',
+};
+
+/**
+ * How this vault writes task lines: obsidian-tasks' settings plus the sync
+ * tag. The same for every line written in one sync.
+ */
+export interface LineStyle extends TasksPluginConfig {
+  syncTag: string;
+}
+
+const DEFAULT_LINE_STYLE: LineStyle = {
+  format: 'emoji',
+  globalFilter: '',
+  statusSymbols: DEFAULT_STATUS_SYMBOLS,
+  syncTag: '',
 };
 
 /**
@@ -54,18 +69,12 @@ export class ObsidianMapper {
   }
 
   /**
-   * Serialize: CommonTask → obsidian-tasks markdown string.
-   * Uses task.uid for the id field. `format` defaults to 'emoji' so
-   * existing callers are unaffected.
+   * Serialize: CommonTask → obsidian-tasks markdown string, using task.uid
+   * for the id field. `style` fields left out take obsidian-tasks' defaults.
+   * `existing` is the vault line being rewritten, if any.
    */
-  toMarkdown(
-    task: CommonTask,
-    syncTag?: string,
-    format: 'emoji' | 'dataview' = 'emoji',
-    globalFilter?: string,
-    statusSymbols: StatusSymbols = DEFAULT_STATUS_SYMBOLS,
-    existing?: ObsidianTask,
-  ): string {
+  toMarkdown(task: CommonTask, style: Partial<LineStyle> = {}, existing?: ObsidianTask): string {
+    const { format, globalFilter, statusSymbols, syncTag } = { ...DEFAULT_LINE_STYLE, ...style };
     const checkbox = this.checkbox(task.status, statusSymbols, existing);
     return format === 'dataview'
       ? this.toDataviewMarkdown(task, checkbox, syncTag, globalFilter)
