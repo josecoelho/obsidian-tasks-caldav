@@ -61,6 +61,7 @@ Open Settings → Tasks CalDAV Sync. Add one or more calendars, each with:
 | **Sync direction** | Bidirectional (default), pull from server only, or push to server only — see [Sync direction](#sync-direction) below. |
 | **Obsidian tag** | Only Obsidian tasks with this tag are pushed to the server. Leave empty to push every task. |
 | **Also sync tasks under tagged headings** | Also match the configured Obsidian tag on the task's immediately preceding heading. Off by default. |
+| **Sync in-progress and cancelled statuses** | Sync in progress and cancelled tasks as `IN-PROCESS` and `CANCELLED`. On for newly added calendars; turn off for servers that only store open or done (see [Tested CalDAV servers](#tested-caldav-servers)). |
 | **Server category** | Only server tasks with this `CATEGORIES` value are pulled into Obsidian. Leave empty to pull every task (useful when some clients — such as the iOS Reminders app — can't set categories). |
 | **Calendar URL** | The CalDAV collection URL. Paste it directly, or use **Browse calendars** to discover and pick one. |
 | **Username / Password** | CalDAV credentials |
@@ -163,7 +164,7 @@ Use the "Inject task IDs" command to add IDs to existing tasks, or the plugin wi
 | `🔁` recurrence | RRULE | ↔ |
 | Priority emoji | PRIORITY (1-9) | ↔ |
 | Tags | CATEGORIES | ↔ |
-| Status (done/cancelled) | STATUS | ↔ |
+| Status (todo / in progress / done / cancelled) | STATUS | ↔ |
 
 ### Task notes
 
@@ -196,25 +197,18 @@ If your server tasks have no matching `CATEGORIES` (for example, tasks created f
 
 ## Tested CalDAV servers
 
-| Server | Coverage |
-| --- | --- |
-| Radicale | Automated E2E suite |
-| Nextcloud | Automated E2E suite |
-| Vikunja | Automated E2E suite |
-| Baïkal (SabreDAV) | Automated E2E suite |
-| Fastmail | Manually verified |
+| Server | Coverage | Setup notes |
+| --- | --- | --- |
+| Radicale | Automated E2E suite | — |
+| Nextcloud | Automated E2E suite | — |
+| Vikunja | Automated E2E suite | [Turn off in-progress and cancelled sync](docs/servers/vikunja.md) |
+| Baïkal (SabreDAV) | Automated E2E suite | — |
+| Fastmail | Manually verified | — |
+| iCloud | Not supported | [Workaround](docs/servers/icloud.md) |
 
 Should work with any CalDAV server that supports VTODO, such as Synology.
-
-### iCloud
-
-iCloud Reminders is **not supported directly** — Apple does not expose it as a
-standard CalDAV/VTODO backend, so sync fails at later steps even with the
-correct server URL ([#74](https://github.com/josecoelho/obsidian-tasks-caldav/issues/74)).
-
-Workaround: sync Obsidian with a standards-compliant CalDAV account (e.g.
-[fruux](https://fruux.com)) and add that same account to the iOS Reminders app.
-Reported working by [@Jane2100117](https://github.com/josecoelho/obsidian-tasks-caldav/issues/74).
+If your server only stores tasks as open or done, turn off
+**Sync in-progress and cancelled statuses** for that calendar.
 
 ## Development
 

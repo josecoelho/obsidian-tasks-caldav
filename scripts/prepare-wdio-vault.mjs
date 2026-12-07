@@ -6,6 +6,7 @@ execSync('npm run build', { stdio: 'inherit' });
 const dests = [
   'test/wdio/vault/.obsidian/plugins/tasks-caldav-sync',
   'test/wdio/vault-dataview/.obsidian/plugins/tasks-caldav-sync',
+  'test/wdio/vault-custom-status/.obsidian/plugins/tasks-caldav-sync',
 ];
 for (const dest of dests) {
   mkdirSync(dest, { recursive: true });

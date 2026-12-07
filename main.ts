@@ -342,6 +342,7 @@ class CalDAVSettingTab extends PluginSettingTab {
 					this.plugin.settings.calendars.push({
 						obsidianTag: '',
 						caldavCategory: '',
+						syncAllStatuses: true,
 						calendarName: '',
 						serverUrl: '',
 						username: '',
@@ -518,6 +519,16 @@ class CalDAVSettingTab extends PluginSettingTab {
 					calendar.caldavCategory = value;
 					await this.plugin.saveSettings();
 					updateHint();
+				}));
+
+		new Setting(containerEl)
+			.setName('Sync in-progress and cancelled statuses')
+			.setDesc('Keep in progress and cancelled tasks as such on the server. Turn off for servers that only store tasks as open or done (see the server notes in the readme); in progress then syncs as open and cancelled as done.')
+			.addToggle(toggle => toggle
+				.setValue(calendar.syncAllStatuses ?? false)
+				.onChange(async (value) => {
+					calendar.syncAllStatuses = value;
+					await this.plugin.saveSettings();
 				}));
 
 		let hintEl: HTMLElement | null = null;

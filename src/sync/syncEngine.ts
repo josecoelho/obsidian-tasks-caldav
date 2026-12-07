@@ -1,6 +1,7 @@
 import { App, Notice } from "obsidian";
 import { ObsidianTasksWrapper } from "../tasks/obsidianTasksWrapper";
 import { CalDAVClientDirect } from "../caldav/calDAVClientDirect";
+import { VTODOMapper } from "../caldav/vtodoMapper";
 import { SyncStorage } from "../storage/syncStorage";
 import { CalDAVSettings, CalendarMapping, IdMapping, SyncDirection } from "../types";
 import { CalDAVAdapter } from "./caldavAdapter";
@@ -8,7 +9,7 @@ import { ObsidianAdapter } from "./obsidianAdapter";
 import { diff } from "./diff";
 import { applicableChanges } from "./applicableChanges";
 import { SyncProgress } from "./progress";
-import { CommonTask, Conflict, ConflictStrategy, SyncChange } from "./types";
+import { CommonTask, Conflict, ConflictStrategy, StatusSet, SyncChange } from "./types";
 import { storageIdForCalendar } from "../utils/calendarStorageId";
 import { calendarLabel } from "../utils/calendarLabel";
 
@@ -52,13 +53,16 @@ export class SyncEngine {
 		this.settings = settings;
 		const wrapper = new ObsidianTasksWrapper(app);
 		this.storage = new SyncStorage(app, storageIdForCalendar(calendar));
+		const statusSet: StatusSet = calendar.syncAllStatuses ? "all" : "open-done";
 		this.caldavAdapter = new CalDAVAdapter(
 			new CalDAVClientDirect(calendar),
 			calendar.caldavCategory,
+			new VTODOMapper(statusSet),
 		);
 		this.obsidianAdapter = new ObsidianAdapter(wrapper, {
 			syncTag: calendar.obsidianTag,
 			syncHeadingTags: calendar.syncHeadingTags,
+			statusSet,
 			newTasksDestination: settings.newTasksDestination,
 			newTasksSection: settings.newTasksSection,
 			includeObsidianLink: settings.includeObsidianLink,

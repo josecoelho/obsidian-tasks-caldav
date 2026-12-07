@@ -73,11 +73,9 @@ describe('VTODOMapper - pure functions for VTODO<->Task conversion', () => {
     });
 
     it('should map all status values correctly', () => {
-      // IN_PROGRESS was removed from the status union: obsidian-tasks has no
-      // in-progress checkbox, so the plugin never produces it. On the fresh
-      // create path TODO is always written as NEEDS-ACTION.
       const statuses = [
         { obsidian: 'TODO', vtodo: 'NEEDS-ACTION' },
+        { obsidian: 'IN_PROGRESS', vtodo: 'IN-PROCESS' },
         { obsidian: 'DONE', vtodo: 'COMPLETED' },
         { obsidian: 'CANCELLED', vtodo: 'CANCELLED' }
       ];
@@ -321,12 +319,9 @@ END:VTODO`;
     });
 
     it('should map all VTODO statuses correctly', () => {
-      // IN-PROCESS reads back as TODO: obsidian-tasks has no in-progress
-      // checkbox, so mapping it to a distinct state produced a phantom diff
-      // that rewrote NEEDS-ACTION over the server's IN-PROCESS every sync.
       const statuses = [
         { vtodo: 'NEEDS-ACTION', obsidian: 'TODO' },
-        { vtodo: 'IN-PROCESS', obsidian: 'TODO' },
+        { vtodo: 'IN-PROCESS', obsidian: 'IN_PROGRESS' },
         { vtodo: 'COMPLETED', obsidian: 'DONE' },
         { vtodo: 'CANCELLED', obsidian: 'CANCELLED' }
       ];
@@ -1509,10 +1504,11 @@ END:VTODO`;
       expect(valarm!.getFirstPropertyValue('description')).toBe('Reminder text');
     });
 
-    it('leaves an in-progress PERCENT-COMPLETE untouched on an open update', () => {
+    it('leaves an in-progress PERCENT-COMPLETE untouched on an in-progress update', () => {
       const existing = serverVTODO(['STATUS:IN-PROCESS', 'PERCENT-COMPLETE:42']);
-      const out = mapper.taskToVTODO(openTask, 'foreign-uid', existing);
+      const out = mapper.taskToVTODO({ ...openTask, status: 'IN_PROGRESS' }, 'foreign-uid', existing);
       const vtodo = parseVTODO(out);
+      expect(vtodo.getFirstPropertyValue('status')).toBe('IN-PROCESS');
       expect(vtodo.getFirstPropertyValue('percent-complete')).toBe(42);
     });
 
@@ -1526,12 +1522,44 @@ END:VTODO`;
       expect(vtodo.getFirstPropertyValue('completed')).not.toBeNull();
     });
 
+    describe('in a calendar that syncs only open and done', () => {
+      const openDone = new VTODOMapper('open-done');
+      const statusOf = (ics: string) => openDone.vtodoToTask({ url: 'u', etag: 'e', data: ics }).status;
+
+      it.each([
+        ['IN-PROCESS', 'TODO'],
+        ['CANCELLED', 'DONE'],
+      ])('reads %s as %s', (vtodoStatus, expected) => {
+        expect(statusOf(serverVTODO([`STATUS:${vtodoStatus}`]))).toBe(expected);
+      });
+
+      it("keeps the server's IN-PROCESS and PERCENT-COMPLETE when the task is open", () => {
+        const existing = serverVTODO(['STATUS:IN-PROCESS', 'PERCENT-COMPLETE:42']);
+        const vtodo = parseVTODO(openDone.taskToVTODO(openTask, 'foreign-uid', existing));
+        expect(vtodo.getFirstPropertyValue('status')).toBe('IN-PROCESS');
+        expect(vtodo.getFirstPropertyValue('percent-complete')).toBe(42);
+      });
+
+      it("keeps the server's CANCELLED when the task is done", () => {
+        const existing = serverVTODO(['STATUS:CANCELLED']);
+        const done = { ...openTask, status: 'DONE' as const, completedDate: '2026-03-01' };
+        expect(parseVTODO(openDone.taskToVTODO(done, 'foreign-uid', existing)).getFirstPropertyValue('status')).toBe('CANCELLED');
+      });
+    });
+
     describe('STATUS semantics on the round-trip', () => {
-      it('preserves the server STATUS:IN-PROCESS when an open task title is edited', () => {
-        const existing = serverVTODO(['STATUS:IN-PROCESS']);
+      it('writes IN-PROCESS when a task is set in progress in Obsidian', () => {
+        const existing = serverVTODO(['STATUS:NEEDS-ACTION']);
+        const out = mapper.taskToVTODO({ ...openTask, status: 'IN_PROGRESS' }, 'foreign-uid', existing);
+        expect(parseVTODO(out).getFirstPropertyValue('status')).toBe('IN-PROCESS');
+      });
+
+      it('moves an in-progress server task back to NEEDS-ACTION and drops its PERCENT-COMPLETE', () => {
+        const existing = serverVTODO(['STATUS:IN-PROCESS', 'PERCENT-COMPLETE:42']);
         const out = mapper.taskToVTODO(openTask, 'foreign-uid', existing);
         const vtodo = parseVTODO(out);
-        expect(vtodo.getFirstPropertyValue('status')).toBe('IN-PROCESS');
+        expect(vtodo.getFirstPropertyValue('status')).toBe('NEEDS-ACTION');
+        expect(vtodo.getFirstProperty('percent-complete')).toBeNull();
         expect(vtodo.getFirstPropertyValue('summary')).toBe('Edited title');
       });
 
