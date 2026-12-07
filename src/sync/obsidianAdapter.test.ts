@@ -24,7 +24,7 @@ function makeTask(overrides: Partial<ObsidianTask> = {}): ObsidianTask {
 }
 
 function withBody(task: ObsidianTask, body: string = ''): TaskWithBody {
-  return { task, body };
+  return { task, body, tags: task.tags };
 }
 
 const dummyWrapper = {
@@ -76,7 +76,7 @@ describe('ObsidianAdapter', () => {
     it('should include body from task inputs', () => {
       const adapter = new ObsidianAdapter(dummyWrapper, defaultSettings);
       const inputs = [
-        { task: makeTask({ id: 'task-1' }), body: 'Some body' },
+        withBody(makeTask({ id: 'task-1' }), 'Some body'),
       ];
       const tasks = adapter.normalize(inputs, extractId);
       expect(tasks[0].body).toBe('Some body');
@@ -167,7 +167,7 @@ describe('ObsidianAdapter', () => {
     it('should return the original ObsidianTask after normalize', () => {
       const adapter = new ObsidianAdapter(dummyWrapper, defaultSettings);
       const task = makeTask({ description: 'Test', id: 'my-id' });
-      adapter.normalize([{ task, body: '' }], extractId);
+      adapter.normalize([withBody(task)], extractId);
 
       expect(adapter.findOriginalTask('my-id')).toBe(task);
     });
@@ -216,6 +216,7 @@ describe('ObsidianAdapter', () => {
           id: 'test-id-1',
         },
         body: '',
+        tags: [],
       }];
 
       const result = adapter.normalize(inputs, (task) => task.id || null);
@@ -249,6 +250,7 @@ describe('ObsidianAdapter', () => {
           id: 'test-id-2',
         },
         body: '',
+        tags: [],
       }];
 
       const result = adapter.normalize(inputs, (task) => task.id || null);
@@ -282,6 +284,7 @@ describe('ObsidianAdapter', () => {
           id: 'test-id-3',
         },
         body: '',
+        tags: [],
       }];
 
       const result = adapter.normalize(inputs, (task) => task.id || null);

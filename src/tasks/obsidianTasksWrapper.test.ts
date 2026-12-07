@@ -26,6 +26,7 @@ const mockApp = {
 // Mock version of ObsidianTasksPlugin with jest.Mock methods
 interface MockTasksPlugin {
     getTasks: jest.Mock;
+    loadData?: jest.Mock;
 }
 
 // Helper to create mock task
@@ -672,7 +673,7 @@ More content`;
 
     describe('filterByTag', () => {
         function withBody(task: ObsidianTask, body: string = ''): TaskWithBody {
-            return { task, body };
+            return { task, body, tags: task.tags };
         }
 
         it('should filter tasks by sync tag', () => {
@@ -721,50 +722,6 @@ More content`;
             ];
 
             expect(wrapper.filterByTag(inputs, 'sync')).toHaveLength(0);
-        });
-
-        it('should match the sync tag in raw markdown when the Tasks global filter consumed it', () => {
-            // Tasks strips its global filter from task.tags. If the global filter
-            // equals the sync tag, matching on tags alone drops every task.
-            const inputs: TaskWithBody[] = [
-                withBody(createMockTask({
-                    description: 'Task 1',
-                    tags: [],
-                    originalMarkdown: '- [ ] Task 1 #sync',
-                })),
-                withBody(createMockTask({
-                    description: 'Task 2',
-                    tags: ['#work'],
-                    originalMarkdown: '- [ ] Task 2 #work #sync',
-                })),
-            ];
-
-            const result = wrapper.filterByTag(inputs, 'sync');
-            expect(result).toHaveLength(2);
-        });
-
-        it('should exclude tasks when the tag is in neither tags nor raw markdown', () => {
-            const inputs: TaskWithBody[] = [
-                withBody(createMockTask({ tags: [], originalMarkdown: '- [ ] Task without the tag' })),
-            ];
-
-            expect(wrapper.filterByTag(inputs, 'sync')).toHaveLength(0);
-        });
-
-        it('should not match a raw-markdown tag that merely starts with the sync tag', () => {
-            const inputs: TaskWithBody[] = [
-                withBody(createMockTask({ tags: [], originalMarkdown: '- [ ] Task #syncing' })),
-            ];
-
-            expect(wrapper.filterByTag(inputs, 'sync')).toHaveLength(0);
-        });
-
-        it('should match the raw-markdown tag case-insensitively', () => {
-            const inputs: TaskWithBody[] = [
-                withBody(createMockTask({ tags: [], originalMarkdown: '- [ ] Task #SYNC' })),
-            ];
-
-            expect(wrapper.filterByTag(inputs, 'sync')).toHaveLength(1);
         });
     });
 
@@ -838,6 +795,28 @@ More content`;
             expect(result).toHaveLength(1);
             expect(result[0].task).toBe(task);
             expect(result[0].body).toBe('Note line 1\nNote line 2');
+        });
+
+        // #155: obsidian-tasks strips its global filter from task.tags, though it
+        // only reports lines that carry it. With the filter set to the sync tag,
+        // matching on task.tags alone selected nothing and the next sync deleted
+        // every task from the server.
+        it("reports the global filter among the line's tags, so it can be the sync tag", async () => {
+            const task = createMockTask({
+                tags: ['#work'],
+                originalMarkdown: '- [ ] Filtered task #work #sync',
+                taskLocation: { path: 'Tasks.md', _lineNumber: 0 },
+            });
+            mockPlugin.getTasks.mockReturnValue([task]);
+            mockPlugin.loadData = jest.fn().mockResolvedValue({ globalFilter: '#sync' });
+            mockApp.vault.getAbstractFileByPath.mockReturnValue(new MockTFile('Tasks.md'));
+            mockApp.vault.read.mockResolvedValue('- [ ] Filtered task #work #sync\n');
+
+            const inputs = await wrapper.getAllTasksWithBody();
+
+            expect(inputs[0].tags).toEqual(['#work', '#sync']);
+            expect(task.tags).toEqual(['#work']);
+            expect(wrapper.filterByTag(inputs, 'sync')).toEqual(inputs);
         });
 
         it('should return empty body when task has no indented lines', async () => {
