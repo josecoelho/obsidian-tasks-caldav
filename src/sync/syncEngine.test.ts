@@ -1966,6 +1966,20 @@ describe('SyncEngine', () => {
     });
   });
 
+  it.each([
+    [true, 'IN_PROGRESS'],
+    [false, 'TODO'],
+    [undefined, 'TODO'],
+  ] as const)('pulls a server IN-PROCESS task per the calendar status setting (syncAllStatuses: %s)', async (syncAllStatuses, expected) => {
+    mockFetchVTODOs.mockResolvedValue([makeCalObj('caldav-uid-ip', 'Started elsewhere', ['STATUS:IN-PROCESS'])]);
+    const engine = new SyncEngine(new App(), makeCalendarMapping({ syncAllStatuses }), makeSettings());
+    await engine.initialize();
+
+    const result = await engine.sync({ dryRun: true });
+
+    expect(result.details.toObsidian.map(change => change.task.status)).toEqual([expected]);
+  });
+
   describe('reopening a completed task', () => {
     it('pushes the vault un-completion to the server as NEEDS-ACTION', () => {
       // The task was completed on the server, pulled into the vault as done,

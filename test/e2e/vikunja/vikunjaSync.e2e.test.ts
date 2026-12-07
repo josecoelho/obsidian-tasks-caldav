@@ -5,6 +5,7 @@ import { CommonTask } from '../../../src/sync/types';
 import { IdMapping } from '../../../src/types';
 import { FetchHttpClient } from '../../helpers/fetchHttpClient';
 import { VIKUNJA, createIsolatedCalendar } from '../../helpers/vikunjaSetup';
+import { describeStatusRoundTrip } from '../../helpers/statusRoundTrip';
 
 const emptyIdMapping: IdMapping = { taskIdToCaldavUid: {}, caldavUidToTaskId: {} };
 
@@ -207,3 +208,6 @@ describe('Vikunja sync: issue #60 — server-created task duplication', () => {
     expect(changeset2.toCalDAV).toHaveLength(0);
   });
 });
+
+// Vikunja stores a task only as open or done (docs/servers/vikunja.md).
+describeStatusRoundTrip(makeClient, 'open-done');

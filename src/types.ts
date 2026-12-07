@@ -3,6 +3,8 @@ export type SyncDirection = 'bidirectional' | 'pull' | 'push';
 export interface CalendarMapping {
   obsidianTag: string;
   caldavCategory: string;
+  /** Sync in progress and cancelled as such. Absent ⇒ false (calendars added before the setting). */
+  syncAllStatuses?: boolean;
   /** Internal: legacy name-match key, storage key, and label. Empty for URL-pinned calendars. */
   calendarName: string;
   /** Internal: legacy discovery base and storage key. Empty for URL-pinned calendars. */
