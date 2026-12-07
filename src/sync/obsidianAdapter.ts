@@ -4,7 +4,7 @@ import {
 	TaskWithBody,
 	ObsidianTasksWrapper,
 } from "../tasks/obsidianTasksWrapper";
-import { ObsidianMapper } from "../tasks/obsidianMapper";
+import { LineStyle, ObsidianMapper } from "../tasks/obsidianMapper";
 import { generateTaskId } from "../utils/taskIdGenerator";
 import { stripTagIdentifier } from "../utils/tagIdentifier";
 
@@ -111,6 +111,11 @@ export class ObsidianAdapter {
 		return tasks;
 	}
 
+	private async lineStyle(): Promise<LineStyle> {
+		const tasksConfig = await this.wrapper.getTasksPluginConfig();
+		return { ...tasksConfig, syncTag: this.settings.syncTag ?? '' };
+	}
+
 	private buildObsidianUrl(vaultName: string, filePath: string): string {
 		return `obsidian://open?vault=${encodeURIComponent(vaultName)}&file=${encodeURIComponent(filePath)}`;
 	}
@@ -129,20 +134,14 @@ export class ObsidianAdapter {
 		}> = [];
 
 		// used by the create and update cases; the complete case delegates serialisation to obsidian-tasks
-		const { format, globalFilter, statusSymbols } = await this.wrapper.getTasksPluginConfig();
+		const style = await this.lineStyle();
 		for (const change of changes) {
 			try {
 				switch (change.type) {
 					case "create": {
 						// change.task.uid is already the stable local task ID,
 						// minted and mapped at discovery by the sync engine.
-						const markdown = this.mapper.toMarkdown(
-							change.task,
-							this.settings.syncTag,
-							format,
-							globalFilter,
-							statusSymbols,
-						);
+						const markdown = this.mapper.toMarkdown(change.task, style);
 
 						await this.wrapper.createTask(
 							markdown,
@@ -163,10 +162,7 @@ export class ObsidianAdapter {
 						const localStart = this.mapper.toCommonTask(existingTask, change.task.uid).startDate;
 						const markdown = this.mapper.toMarkdown(
 							{ ...change.task, startDate: localStart },
-							this.settings.syncTag,
-							format,
-							globalFilter,
-							statusSymbols,
+							style,
 							existingTask,
 						);
 						await this.wrapper.updateTaskInVault(
@@ -236,7 +232,7 @@ export class ObsidianAdapter {
 	 * same identities instead of minting new IDs and duplicating tasks.
 	 */
 	async writeBackIds(obsidianTasks: CommonTask[]): Promise<void> {
-		const { format, globalFilter, statusSymbols } = await this.wrapper.getTasksPluginConfig();
+		const style = await this.lineStyle();
 		for (const task of obsidianTasks) {
 			const original = this.tasksById.get(task.uid);
 			if (!original) continue;
@@ -244,14 +240,7 @@ export class ObsidianAdapter {
 			if (this.wrapper.extractId(original)) continue;
 
 			try {
-				const markdown = this.mapper.toMarkdown(
-					task,
-					this.settings.syncTag,
-					format,
-					globalFilter,
-					statusSymbols,
-					original,
-				);
+				const markdown = this.mapper.toMarkdown(task, style, original);
 				await this.wrapper.updateTaskInVault(original, markdown);
 			} catch (error) {
 				console.error(
