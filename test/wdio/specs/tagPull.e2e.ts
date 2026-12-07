@@ -3,15 +3,7 @@ import { createIsolatedCalendar } from '../../helpers/radicaleSetup';
 import { useCalendarUrl, waitForTaskInCache, syncNow } from '../helpers/pluginConfig';
 import { fetchVtodos } from '../helpers/calendarQuery';
 import { buildVtodoIcs, putVtodo } from '../helpers/serverVtodo';
-import { appendTaskLine, setFileContent } from '../helpers/vaultEdit';
-
-/** Read a vault file's full text (empty string if missing). */
-async function readVaultFile(path: string): Promise<string> {
-  return browser.executeObsidian(async ({ app }, p) => {
-    const f = app.vault.getAbstractFileByPath(p);
-    return f ? app.vault.read(f as any) : '';
-  }, path);
-}
+import { appendTaskLine, readVaultFile, setFileContent } from '../helpers/vaultEdit';
 
 /**
  * Issue #136: a tag (CATEGORIES) added to a task from an external CalDAV client

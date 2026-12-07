@@ -2,6 +2,8 @@ export type SyncDirection = 'bidirectional' | 'pull' | 'push';
 
 export interface CalendarMapping {
   obsidianTag: string;
+  /** Also match obsidianTag on the immediately preceding heading. Absent ⇒ false. */
+  syncHeadingTags?: boolean;
   caldavCategory: string;
   /** Sync in progress and cancelled as such. Absent ⇒ false (calendars added before the setting). */
   syncAllStatuses?: boolean;
