@@ -54,6 +54,11 @@ interface TasksStatusSettings {
 export interface TaskWithBody {
     task: ObsidianTask;
     body: string;
+    /**
+     * The line's tags: task.tags plus obsidian-tasks' global filter, which it
+     * strips from task.tags though every task it reports carries it.
+     */
+    tags: string[];
 }
 
 /**
@@ -331,7 +336,13 @@ export class ObsidianTasksWrapper {
      * Groups tasks by file to avoid re-reading the same file multiple times.
      */
     async getAllTasksWithBody(): Promise<TaskWithBody[]> {
-        return this.loadBodies(this.getAllTasks());
+        const { globalFilter } = await this.getTasksPluginConfig();
+        const inputs = await this.loadBodies(this.getAllTasks());
+        return inputs.map(input => ({ ...input, tags: this.lineTags(input.task, globalFilter) }));
+    }
+
+    private lineTags(task: ObsidianTask, globalFilter: string): string[] {
+        return globalFilter ? [...task.tags, globalFilter] : task.tags;
     }
 
     /**
@@ -354,8 +365,8 @@ export class ObsidianTasksWrapper {
      * Pair tasks with their body text by reading vault files.
      * Groups tasks by file to avoid re-reading the same file multiple times.
      */
-    private async loadBodies(tasks: ObsidianTask[]): Promise<TaskWithBody[]> {
-        const result: TaskWithBody[] = [];
+    private async loadBodies(tasks: ObsidianTask[]): Promise<Array<Omit<TaskWithBody, 'tags'>>> {
+        const result: Array<Omit<TaskWithBody, 'tags'>> = [];
 
         const tasksByFile = new Map<string, ObsidianTask[]>();
         for (const task of tasks) {
@@ -406,19 +417,16 @@ export class ObsidianTasksWrapper {
 
     /**
      * Filter task inputs by sync tag.
-     * Keeps only tasks whose tags include the given sync tag (case-insensitive).
+     * Keeps only tasks whose line carries the given sync tag (case-insensitive).
      * Returns all inputs when syncTag is empty or undefined.
      */
     filterByTag(inputs: TaskWithBody[], syncTag?: string): TaskWithBody[] {
         if (!syncTag || syncTag.trim() === '') return inputs;
 
         const tagLower = syncTag.toLowerCase().replace(/^#/, '');
-        return inputs.filter(({ task }) => {
-            if (!task.tags || task.tags.length === 0) return false;
-            return task.tags.some((tag: string) =>
-                tag.toLowerCase().replace(/^#/, '') === tagLower
-            );
-        });
+        return inputs.filter(({ tags }) =>
+            tags.some(tag => tag.toLowerCase().replace(/^#/, '') === tagLower)
+        );
     }
 
     /**

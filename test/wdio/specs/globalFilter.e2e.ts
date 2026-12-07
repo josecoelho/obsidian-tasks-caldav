@@ -2,6 +2,7 @@ import { browser } from '@wdio/globals';
 import { createIsolatedCalendar } from '../../helpers/radicaleSetup';
 import { useCalendarUrl, waitForTaskInCache, syncNow } from '../helpers/pluginConfig';
 import { appendTaskLine } from '../helpers/vaultEdit';
+import { fetchVtodos } from '../helpers/calendarQuery';
 
 /**
  * Issue #93: when obsidian-tasks has a `globalFilter` configured, it strips
@@ -29,10 +30,12 @@ async function readVaultFile(filePath: string): Promise<string> {
 }
 
 describe('obsidian-tasks global filter', function () {
+  let calendarName: string;
   let cleanup: (() => Promise<void>) | undefined;
 
   beforeEach(async function () {
     const cal = await createIsolatedCalendar();
+    calendarName = cal.calendarName;
     cleanup = cal.cleanup;
     await setObsidianTasksGlobalFilter('#task');
     await useCalendarUrl(cal.calendarName);
@@ -67,5 +70,29 @@ describe('obsidian-tasks global filter', function () {
         return tp.getTasks().some((task: any) => task.description.includes(t));
       }, title);
     }, { timeout: 15000, interval: 500, timeoutMsg: 'task no longer recognised by obsidian-tasks after sync' });
+  });
+
+  // #155: with the global filter set to the sync tag itself, obsidian-tasks
+  // strips it from task.tags. Matching the sync tag only against task.tags
+  // then selects no task, the vault looks empty, and the next sync deletes
+  // every task from the server. The trigger is the re-index after a restart.
+  it('keeps server tasks when the global filter is the sync tag', async function () {
+    const title = `Filter is sync tag ${Date.now()}`;
+    await setObsidianTasksGlobalFilter('');
+    await useCalendarUrl(calendarName);
+    await appendTaskLine('Tasks.md', `- [ ] ${title} #sync`);
+    await waitForTaskInCache(title);
+    await syncNow();
+    await browser.waitUntil(async () => (await fetchVtodos(calendarName)).includes(title),
+      { timeout: 15000, interval: 500, timeoutMsg: `"${title}" never reached the server` });
+
+    await setObsidianTasksGlobalFilter('#sync');
+    await useCalendarUrl(calendarName);
+    await waitForTaskInCache(title);
+    await syncNow();
+
+    expect(await fetchVtodos(calendarName)).toContain(title);
+    const line = (await readVaultFile('Tasks.md')).split('\n').find(l => l.includes(title)) ?? '';
+    expect(line.match(/#sync\b/g)).toHaveLength(1);
   });
 });
