@@ -612,6 +612,16 @@ describe('diff', () => {
       expect(result.toObsidian[0].task.status).toBe('DONE');
     });
 
+    it('emits complete when CalDAV completes an in-progress task', () => {
+      const baseline = makeCommonTask({ uid: 't1', status: 'IN_PROGRESS' });
+      const obsidian = makeCommonTask({ uid: 't1', status: 'IN_PROGRESS' });
+      const caldav = makeCommonTask({ uid: 't1', status: 'DONE', completedDate: '2025-01-15' });
+
+      const result = diff([obsidian], [caldav], [baseline], 'caldav-wins');
+
+      expect(result.toObsidian[0].type).toBe('complete');
+    });
+
     it('emits update, not complete, when Obsidian completes a cancelled task', () => {
       const baseline = makeCommonTask({ uid: 't1', status: 'CANCELLED' });
       const obsidian = makeCommonTask({ uid: 't1', status: 'DONE', completedDate: '2025-01-15' });

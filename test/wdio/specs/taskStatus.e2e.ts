@@ -132,21 +132,45 @@ describe('task status round-trips', function () {
     expect(await findVaultLine('Tasks.md', summary)).toMatch(/^- \[-\] /);
   });
 
-  it('keeps an in-progress task in progress when the server renames it', async function () {
+  it('syncs in progress both ways and back to open', async function () {
     const summary = `In progress ${Date.now()}`;
     const renamed = `${summary} renamed`;
     await setFileContent('Tasks.md', `# Tasks\n- [/] ${summary} #sync\n`);
     await waitForTaskInCache(summary);
     await syncNow();
+    expect(findVtodo(await fetchVtodos(calendarName), summary)).toMatch(/^STATUS:IN-PROCESS\r?$/m);
+
     const uid = uidForSummary(await fetchVtodos(calendarName), summary);
-
-    await putVtodo(calendarName, uid, buildVtodoIcs(uid, renamed));
+    await putVtodo(calendarName, uid, buildVtodoIcs(uid, renamed, { STATUS: 'IN-PROCESS', 'PERCENT-COMPLETE': '40' }));
     await syncNow();
-
     await browser.waitUntil(async () => (await findVaultLine('Tasks.md', renamed)) !== '',
       { timeout: 15000, interval: 500, timeoutMsg: 'server rename never reached the vault' });
     expect(await findVaultLine('Tasks.md', renamed)).toMatch(/^- \[\/\] /);
+    await waitForTaskInCache(renamed);
     expect(await cachedStatusType(renamed)).toBe('IN_PROGRESS');
+
+    await replaceInFile('Tasks.md', `- [/] ${renamed}`, `- [ ] ${renamed}`);
+    await browser.waitUntil(async () => (await cachedStatusType(renamed)) === 'TODO',
+      { timeout: 15000, interval: 500, timeoutMsg: 'obsidian-tasks never saw the task back as TODO' });
+    await syncNow();
+    await syncNow();
+    const vtodo = findVtodo(await fetchVtodos(calendarName), renamed);
+    expect(vtodo).toMatch(/^STATUS:NEEDS-ACTION\r?$/m);
+    expect(vtodo).not.toMatch(/^PERCENT-COMPLETE:/m);
+    expect(await findVaultLine('Tasks.md', renamed)).toMatch(/^- \[ \] /);
+  });
+
+  it('pulls a server in-progress task as in progress', async function () {
+    const uid = `wdio-in-process-${Date.now()}`;
+    const summary = `Started on server ${Date.now()}`;
+    await putVtodo(calendarName, uid, buildVtodoIcs(uid, summary, { STATUS: 'IN-PROCESS' }));
+
+    await syncNow();
+
+    await browser.waitUntil(async () => (await findVaultLine('Inbox.md', summary)).startsWith('- [/] '),
+      { timeout: 15000, interval: 500, timeoutMsg: `"${summary}" was not pulled into Inbox.md as in progress` });
+    await syncNow();
+    expect(findVtodo(await fetchVtodos(calendarName), summary)).toMatch(/^STATUS:IN-PROCESS\r?$/m);
   });
 
   it('reopens a server-cancelled task when it is unchecked in Obsidian, and it stays open', async function () {

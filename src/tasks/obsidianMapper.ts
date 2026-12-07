@@ -224,6 +224,7 @@ export class ObsidianMapper {
   /** By status type: obsidian-tasks also reports cancelled tasks as isDone. */
   private mapStatus(task: ObsidianTask): TaskStatus {
     if (task.status.configuration.type === 'CANCELLED') return 'CANCELLED';
+    if (task.status.configuration.type === 'IN_PROGRESS') return 'IN_PROGRESS';
     if (task.isDone) return 'DONE';
     return 'TODO';
   }

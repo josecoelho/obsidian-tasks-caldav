@@ -1,4 +1,9 @@
-export type TaskStatus = 'TODO' | 'DONE' | 'CANCELLED';
+export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'DONE' | 'CANCELLED';
+
+/** Not yet completed or cancelled. */
+export function isOpen(status: TaskStatus): boolean {
+  return status === 'TODO' || status === 'IN_PROGRESS';
+}
 export type TaskPriority = 'none' | 'lowest' | 'low' | 'medium' | 'high' | 'highest';
 
 export interface CommonTask {

@@ -503,17 +503,19 @@ export class ObsidianTasksWrapper {
     /**
      * obsidian-tasks lets users remap status symbols, so each status is written
      * with the user's first symbol of that type. Without saved status settings
-     * obsidian-tasks uses its defaults. When the user has no CANCELLED status,
-     * a cancelled task is written as done: the closest state their
-     * configuration can express.
+     * obsidian-tasks uses its defaults. A status the user has not configured
+     * is written as the closest one they have: in progress as todo,
+     * cancelled as done.
      */
     private findStatusSymbols(statusSettings: TasksStatusSettings | undefined): StatusSymbols {
         if (!statusSettings) return DEFAULT_STATUS_SYMBOLS;
         const statuses = [...(statusSettings.coreStatuses ?? []), ...(statusSettings.customStatuses ?? [])];
         const firstOfType = (type: TaskStatus) => statuses.find(status => status.type === type)?.symbol;
+        const todo = firstOfType('TODO') ?? DEFAULT_STATUS_SYMBOLS.TODO;
         const done = firstOfType('DONE') ?? DEFAULT_STATUS_SYMBOLS.DONE;
         return {
-            TODO: firstOfType('TODO') ?? DEFAULT_STATUS_SYMBOLS.TODO,
+            TODO: todo,
+            IN_PROGRESS: firstOfType('IN_PROGRESS') ?? todo,
             DONE: done,
             CANCELLED: firstOfType('CANCELLED') ?? done,
         };

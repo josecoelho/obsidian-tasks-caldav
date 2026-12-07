@@ -1,4 +1,4 @@
-import { CommonTask, Changeset, SyncChange, Conflict, ConflictStrategy } from './types';
+import { CommonTask, Changeset, SyncChange, Conflict, ConflictStrategy, isOpen } from './types';
 import { detectRecurrenceCompletion } from '../caldav/recurrenceDetector';
 
 /**
@@ -38,7 +38,7 @@ function caldavKey(task: CommonTask): string {
  * receiving side; otherwise it is a plain update.
  */
 function resolveChangeType(current: CommonTask, baseline: CommonTask, receiving: CommonTask): 'update' | 'complete' {
-  if (receiving.status !== 'TODO') {
+  if (!isOpen(receiving.status)) {
     return 'update';
   }
   if (baseline.status !== 'DONE' && current.status === 'DONE') {

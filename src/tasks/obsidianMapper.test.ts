@@ -50,6 +50,11 @@ describe('ObsidianMapper', () => {
       expect(mapper.toCommonTask(task, 'id').status).toBe('DONE');
     });
 
+    it('maps an in-progress status by its type', () => {
+      const task = makeTask({ status: { configuration: { symbol: '/', name: 'In Progress', type: 'IN_PROGRESS' } } });
+      expect(mapper.toCommonTask(task, 'id').status).toBe('IN_PROGRESS');
+    });
+
     it('maps a cancelled status by its type, whatever its symbol', () => {
       // obsidian-tasks reports cancelled tasks as isDone too.
       const task = makeTask({
@@ -179,11 +184,12 @@ describe('ObsidianMapper', () => {
     });
 
     describe('status symbols', () => {
-      const symbols = { TODO: ' ', DONE: 'X', CANCELLED: '~' };
+      const symbols = { TODO: ' ', IN_PROGRESS: '>', DONE: 'X', CANCELLED: '~' };
       const withSymbol = (symbol: string, type: string, isDone: boolean) =>
         makeTask({ isDone, status: { configuration: { symbol, name: type, type } } });
 
       it.each([
+        ['IN_PROGRESS', '- [>] '],
         ['DONE', '- [X] '],
         ['CANCELLED', '- [~] '],
       ] as const)('writes %s with the configured symbol', (status, prefix) => {
@@ -192,9 +198,9 @@ describe('ObsidianMapper', () => {
       });
 
       it('keeps the existing symbol while the status is unchanged', () => {
-        const inProgress = withSymbol('/', 'IN_PROGRESS', false);
-        expect(mapper.toMarkdown(baseTask, 'sync', 'emoji', undefined, symbols, inProgress))
-          .toBe('- [/] Test task 🆔 test-id #sync');
+        const onHold = withSymbol('h', 'ON_HOLD', false);
+        expect(mapper.toMarkdown(baseTask, 'sync', 'emoji', undefined, symbols, onHold))
+          .toBe('- [h] Test task 🆔 test-id #sync');
       });
 
       it('keeps a custom done symbol on a done task', () => {
@@ -335,7 +341,7 @@ describe('ObsidianMapper', () => {
 
     it('serializes a CANCELLED task with the configured cancelled symbol', () => {
       const task = { ...baseTask, status: 'CANCELLED' as const };
-      expect(mapper.toMarkdown(task, 'sync', 'dataview', undefined, { TODO: ' ', DONE: 'x', CANCELLED: '~' }))
+      expect(mapper.toMarkdown(task, 'sync', 'dataview', undefined, { TODO: ' ', IN_PROGRESS: '/', DONE: 'x', CANCELLED: '~' }))
         .toBe('- [~] Test task [id:: test-id] #sync');
     });
 

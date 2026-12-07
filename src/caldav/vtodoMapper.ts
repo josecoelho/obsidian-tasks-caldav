@@ -124,28 +124,17 @@ export class VTODOMapper {
   }
 
   /**
-   * An open task (TODO) leaves a non-terminal server STATUS alone on update:
-   * obsidian-tasks has no in-progress checkbox, so IN-PROCESS is kept as-is
-   * and NEEDS-ACTION passes through. A terminal server STATUS is a different
-   * story — the task was completed or cancelled and has since been reopened in
-   * the vault, so it must be written back as NEEDS-ACTION. Leaving COMPLETED
-   * standing made the server keep reporting the task as done, which pulled the
-   * completion back into the vault on the next sync. Terminal states are always
-   * written (DONE→COMPLETED, CANCELLED→CANCELLED), and a fresh VTODO always
-   * states TODO as NEEDS-ACTION since there is nothing to preserve.
+   * STATUS always follows the task, now that every VTODO status has a vault
+   * counterpart (IN-PROCESS is `[/]`). Leaving COMPLETED standing on a task
+   * reopened in the vault made the server keep reporting it as done, which
+   * pulled the completion back on the next sync. Moving a started or finished
+   * task back to NEEDS-ACTION also drops its stale PERCENT-COMPLETE.
    */
   private applyStatus(vtodo: ICAL.Component, status: CommonTask['status'], isUpdate: boolean): void {
-    if (isUpdate && status === 'TODO' && !this.hasTerminalStatus(vtodo)) return;
-    if (isUpdate && status === 'TODO') {
+    if (isUpdate && status === 'TODO' && vtodo.getFirstPropertyValue('status') !== 'NEEDS-ACTION') {
       vtodo.removeAllProperties('percent-complete');
     }
     vtodo.updatePropertyWithValue('status', this.mapStatusToVTODO(status));
-  }
-
-  /** A server STATUS the task can only leave by being reopened. */
-  private hasTerminalStatus(vtodo: ICAL.Component): boolean {
-    const status = vtodo.getFirstPropertyValue('status');
-    return status === 'COMPLETED' || status === 'CANCELLED';
   }
 
   /**
@@ -327,6 +316,8 @@ export class VTODOMapper {
     switch (status) {
       case 'TODO':
         return 'NEEDS-ACTION';
+      case 'IN_PROGRESS':
+        return 'IN-PROCESS';
       case 'DONE':
         return 'COMPLETED';
       case 'CANCELLED':
@@ -337,17 +328,14 @@ export class VTODOMapper {
   }
 
   /**
-   * Map VTODO status to Obsidian task status. IN-PROCESS maps to TODO because
-   * obsidian-tasks has no in-progress checkbox: mapping it to a distinct state
-   * created a permanent phantom diff that rewrote NEEDS-ACTION over the server's
-   * IN-PROCESS on every sync. The write path preserves IN-PROCESS instead.
+   * Map VTODO status to Obsidian task status.
    */
   private mapStatusFromVTODO(status: string): string {
     switch (status) {
       case 'NEEDS-ACTION':
         return 'TODO';
       case 'IN-PROCESS':
-        return 'TODO';
+        return 'IN_PROGRESS';
       case 'COMPLETED':
         return 'DONE';
       case 'CANCELLED':

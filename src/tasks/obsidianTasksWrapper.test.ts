@@ -912,7 +912,7 @@ More content`;
             return new ObsidianTasksWrapper(app as unknown as App);
         }
 
-        const defaults = { format: 'emoji', globalFilter: '', statusSymbols: { TODO: ' ', DONE: 'x', CANCELLED: '-' } };
+        const defaults = { format: 'emoji', globalFilter: '', statusSymbols: { TODO: ' ', IN_PROGRESS: '/', DONE: 'x', CANCELLED: '-' } };
 
         it('reads format and globalFilter from a single loadData call', async () => {
             const loadData = jest.fn().mockResolvedValue({ taskFormat: 'dataview', globalFilter: '#task' });
@@ -933,11 +933,11 @@ More content`;
             const w = wrapperWith({ loadData: jest.fn().mockResolvedValue({ statusSettings }) });
             await expect(w.getTasksPluginConfig()).resolves.toEqual({
                 ...defaults,
-                statusSymbols: { TODO: ' ', DONE: 'X', CANCELLED: '~' },
+                statusSymbols: { TODO: ' ', IN_PROGRESS: '/', DONE: 'X', CANCELLED: '~' },
             });
         });
 
-        it('writes cancelled as done when no CANCELLED status is configured', async () => {
+        it('writes in progress as todo and cancelled as done when those statuses are not configured', async () => {
             const statusSettings = {
                 coreStatuses: [{ symbol: ' ', type: 'TODO' }, { symbol: 'x', type: 'DONE' }],
                 customStatuses: [],
@@ -945,7 +945,7 @@ More content`;
             const w = wrapperWith({ loadData: jest.fn().mockResolvedValue({ statusSettings }) });
             await expect(w.getTasksPluginConfig()).resolves.toEqual({
                 ...defaults,
-                statusSymbols: { TODO: ' ', DONE: 'x', CANCELLED: 'x' },
+                statusSymbols: { TODO: ' ', IN_PROGRESS: ' ', DONE: 'x', CANCELLED: 'x' },
             });
         });
 

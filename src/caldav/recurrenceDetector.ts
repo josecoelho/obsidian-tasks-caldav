@@ -1,5 +1,5 @@
 import { RRule } from 'rrule';
-import { CommonTask } from '../sync/types';
+import { CommonTask, isOpen } from '../sync/types';
 
 export interface RecurrenceCompletion {
   isCompletion: boolean;
@@ -32,7 +32,7 @@ function formatDateUTC(date: Date): string {
 }
 
 function isDateBumpCompletion(current: CommonTask, baseline: CommonTask): boolean {
-  if (current.status !== 'TODO') return false;
+  if (!isOpen(current.status)) return false;
   if (!baseline.dueDate || !current.dueDate) return false;
   if (baseline.dueDate === current.dueDate) return false;
 

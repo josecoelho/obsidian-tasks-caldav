@@ -423,7 +423,7 @@ describe('CalDAVAdapter E2E', () => {
       return root.name === 'vtodo' ? root : root.getFirstSubcomponent('vtodo')!;
     }
 
-    it('preserves VALARM, RELATED-TO, X-* and an in-progress PERCENT-COMPLETE on an open update', async () => {
+    it('preserves VALARM, RELATED-TO, X-* and an in-progress PERCENT-COMPLETE on an in-progress update', async () => {
       const uid = `e2e-foreign-${Date.now()}`;
       const raw = [
         'BEGIN:VCALENDAR',
@@ -446,7 +446,7 @@ describe('CalDAVAdapter E2E', () => {
         'END:VCALENDAR',
       ].join('\r\n');
 
-      const vtodo = await seedAndUpdate(uid, raw, openTask('obs-foreign', 'Edited title'));
+      const vtodo = await seedAndUpdate(uid, raw, { ...openTask('obs-foreign', 'Edited title'), status: 'IN_PROGRESS' });
 
       expect(vtodo.getFirstPropertyValue('summary')).toBe('Edited title');
       expect(vtodo.getFirstPropertyValue('status')).toBe('IN-PROCESS');
