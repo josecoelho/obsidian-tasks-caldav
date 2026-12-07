@@ -586,6 +586,53 @@ describe('diff', () => {
       expect(result.toCalDAV[0].task.status).toBe('DONE');
     });
 
+    // Completion goes through obsidian-tasks' toggle, which advances a
+    // cancelled task to its next status (reopening it) instead of completing it.
+    it.each(['', 'FREQ=WEEKLY'])('emits update, not complete, when CalDAV completes a cancelled task (rrule %p)', (recurrenceRule) => {
+      const baseline = makeCommonTask({ uid: 't1', status: 'CANCELLED', recurrenceRule, dueDate: '2025-01-13' });
+      const obsidian = makeCommonTask({ uid: 't1', status: 'CANCELLED', recurrenceRule, dueDate: '2025-01-13' });
+      const caldav = makeCommonTask({ uid: 't1', status: 'DONE', recurrenceRule, dueDate: '2025-01-13', completedDate: '2025-01-15' });
+
+      const result = diff([obsidian], [caldav], [baseline], 'caldav-wins');
+
+      expect(result.toObsidian).toHaveLength(1);
+      expect(result.toObsidian[0].type).toBe('update');
+      expect(result.toObsidian[0].task.status).toBe('DONE');
+    });
+
+    it.each(['CANCELLED', 'DONE'] as const)('emits update, not complete, when CalDAV wins a completion conflict over a %s vault task', (vaultStatus) => {
+      const baseline = makeCommonTask({ uid: 't1', status: 'TODO' });
+      const obsidian = makeCommonTask({ uid: 't1', status: vaultStatus, completedDate: vaultStatus === 'DONE' ? '2025-01-14' : null });
+      const caldav = makeCommonTask({ uid: 't1', status: 'DONE', completedDate: '2025-01-15' });
+
+      const result = diff([obsidian], [caldav], [baseline], 'caldav-wins');
+
+      expect(result.toObsidian).toHaveLength(1);
+      expect(result.toObsidian[0].type).toBe('update');
+      expect(result.toObsidian[0].task.status).toBe('DONE');
+    });
+
+    it('emits complete when CalDAV completes an in-progress task', () => {
+      const baseline = makeCommonTask({ uid: 't1', status: 'IN_PROGRESS' });
+      const obsidian = makeCommonTask({ uid: 't1', status: 'IN_PROGRESS' });
+      const caldav = makeCommonTask({ uid: 't1', status: 'DONE', completedDate: '2025-01-15' });
+
+      const result = diff([obsidian], [caldav], [baseline], 'caldav-wins');
+
+      expect(result.toObsidian[0].type).toBe('complete');
+    });
+
+    it('emits update, not complete, when Obsidian completes a cancelled task', () => {
+      const baseline = makeCommonTask({ uid: 't1', status: 'CANCELLED' });
+      const obsidian = makeCommonTask({ uid: 't1', status: 'DONE', completedDate: '2025-01-15' });
+      const caldav = makeCommonTask({ uid: 't1', status: 'CANCELLED' });
+
+      const result = diff([obsidian], [caldav], [baseline], 'caldav-wins');
+
+      expect(result.toCalDAV).toHaveLength(1);
+      expect(result.toCalDAV[0].type).toBe('update');
+    });
+
     it('should emit update for non-status non-date changes', () => {
       const baseline = makeCommonTask({ uid: 't1', title: 'Original', recurrenceRule: 'FREQ=WEEKLY', dueDate: '2025-01-13' });
       const obsidian = makeCommonTask({ uid: 't1', title: 'Original', recurrenceRule: 'FREQ=WEEKLY', dueDate: '2025-01-13' });
