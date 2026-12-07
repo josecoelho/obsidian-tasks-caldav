@@ -766,6 +766,25 @@ More content`;
             const task = createMockTask({ id: '' });
             expect(wrapper.extractId(task)).toBeNull();
         });
+
+        // #178: obsidian-tasks parses fields only from the end of the line, so
+        // another plugin's fields after the ID leave task.id empty.
+        it.each([
+            ['- [ ] Prepare the talk 🆔 pp-test-a1 [parent:: stage-1] [hours:: 3]', 'pp-test-a1'],
+            ['- [ ] Prepare the talk [id:: pp-test-a1] [parent:: stage-1]', 'pp-test-a1'],
+            ['- [ ] Prepare the talk 🆔 café-1 [owner:: me]', 'café-1'],
+        ])('falls back to the ID written in the line: %s', (originalMarkdown, expected) => {
+            const task = createMockTask({ id: '', originalMarkdown });
+            expect(wrapper.extractId(task)).toBe(expected);
+            expect(wrapper.getTaskId(task)).toBe(expected);
+            expect(wrapper.taskHasId(task)).toBe(true);
+        });
+
+        it('prefers the ID obsidian-tasks parsed over an earlier one in the line', () => {
+            // Lines that already gained a trailing duplicate sync under it.
+            const task = createMockTask({ id: 'trailing-2', originalMarkdown: '- [ ] T 🆔 stranded-1 [x:: y] 🆔 trailing-2' });
+            expect(wrapper.extractId(task)).toBe('trailing-2');
+        });
     });
 
     describe('getAllTasksWithBody', () => {

@@ -163,20 +163,12 @@ export class ObsidianTasksWrapper {
         return tasks.filter(task => !task.isDone);
     }
 
-    /**
-     * Check if a task has an ID.
-     * obsidian-tasks parses both 🆔 and [id::xxx] into task.id.
-     */
     taskHasId(task: ObsidianTask): boolean {
-        return !!task.id && task.id.length > 0;
+        return this.extractId(task) !== null;
     }
 
-    /**
-     * Get task ID from task.
-     * obsidian-tasks parses both 🆔 and [id::xxx] into task.id.
-     */
     getTaskId(task: ObsidianTask): string | null {
-        return task.id && task.id.length > 0 ? task.id : null;
+        return this.extractId(task);
     }
 
     /**
@@ -440,13 +432,21 @@ export class ObsidianTasksWrapper {
     }
 
     /**
-     * Extract task ID from an obsidian-tasks Task.
-     * Only checks the task.id field populated by obsidian-tasks
-     * for both 🆔 and [id::] formats.
+     * The task's ID: the one obsidian-tasks parsed (`🆔` or `[id::]`), else
+     * the first one written in the line. obsidian-tasks reads fields only from
+     * the end of the line, so another plugin's fields after the ID leave
+     * task.id empty; minting a new ID then would duplicate the server task on
+     * every edit (#178). A parsed ID wins, since a line that already gained a
+     * trailing duplicate syncs under that one.
      */
     extractId(task: ObsidianTask): string | null {
         if (task.id && task.id.length > 0) return task.id;
-        return null;
+        return this.idWrittenInLine(task.originalMarkdown);
+    }
+
+    private idWrittenInLine(markdown: string): string | null {
+        const match = markdown.match(/🆔\s*([^\s\]]+)|\[id::\s*([^\]]+?)\s*\]/u);
+        return match ? (match[1] ?? match[2]) : null;
     }
 
     /**
