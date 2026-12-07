@@ -1,4 +1,4 @@
-import { CommonTask, SyncChange } from "./types";
+import { CommonTask, StatusSet, SyncChange } from "./types";
 import {
 	ObsidianTask,
 	TaskWithBody,
@@ -16,6 +16,7 @@ export interface ApplyChangesResult {
 
 export interface ObsidianSyncSettings {
 	syncTag?: string;
+	statusSet?: StatusSet;
 	newTasksDestination: string;
 	newTasksSection?: string;
 	includeObsidianLink?: boolean;
@@ -39,7 +40,7 @@ export class ObsidianAdapter {
 	) {
 		this.wrapper = wrapper;
 		this.settings = settings;
-		this.mapper = mapper ?? new ObsidianMapper();
+		this.mapper = mapper ?? new ObsidianMapper(settings.statusSet);
 	}
 
 	isReady(): boolean {
@@ -128,7 +129,7 @@ export class ObsidianAdapter {
 		}> = [];
 
 		// used by the create and update cases; the complete case delegates serialisation to obsidian-tasks
-		const { format, globalFilter } = await this.wrapper.getTasksPluginConfig();
+		const { format, globalFilter, statusSymbols } = await this.wrapper.getTasksPluginConfig();
 		for (const change of changes) {
 			try {
 				switch (change.type) {
@@ -140,6 +141,7 @@ export class ObsidianAdapter {
 							this.settings.syncTag,
 							format,
 							globalFilter,
+							statusSymbols,
 						);
 
 						await this.wrapper.createTask(
@@ -164,6 +166,8 @@ export class ObsidianAdapter {
 							this.settings.syncTag,
 							format,
 							globalFilter,
+							statusSymbols,
+							existingTask,
 						);
 						await this.wrapper.updateTaskInVault(
 							existingTask,
@@ -232,7 +236,7 @@ export class ObsidianAdapter {
 	 * same identities instead of minting new IDs and duplicating tasks.
 	 */
 	async writeBackIds(obsidianTasks: CommonTask[]): Promise<void> {
-		const { format, globalFilter } = await this.wrapper.getTasksPluginConfig();
+		const { format, globalFilter, statusSymbols } = await this.wrapper.getTasksPluginConfig();
 		for (const task of obsidianTasks) {
 			const original = this.tasksById.get(task.uid);
 			if (!original) continue;
@@ -245,6 +249,8 @@ export class ObsidianAdapter {
 					this.settings.syncTag,
 					format,
 					globalFilter,
+					statusSymbols,
+					original,
 				);
 				await this.wrapper.updateTaskInVault(original, markdown);
 			} catch (error) {

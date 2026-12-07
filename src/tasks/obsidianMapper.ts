@@ -1,7 +1,21 @@
 import { RRule } from 'rrule';
-import { CommonTask, TaskStatus, TaskPriority } from '../sync/types';
+import { CommonTask, StatusSet, TaskStatus, TaskPriority, inStatusSet } from '../sync/types';
 import { ObsidianTask } from './obsidianTasksWrapper';
+import { DEFAULT_STATUS_SYMBOLS, StatusSymbols } from './statusSymbols';
 import { stripInlineTags } from '../utils/inlineTags';
+
+/**
+ * obsidian-tasks priority signifiers, in its own emoji format. 'none' carries
+ * no signifier — obsidian-tasks writes nothing for an unprioritized task.
+ */
+const PRIORITY_SIGNIFIERS: Record<TaskPriority, string> = {
+  none: '',
+  lowest: '⏬',
+  low: '🔽',
+  medium: '🔼',
+  high: '⏫',
+  highest: '🔺',
+};
 
 /**
  * Maps between obsidian-tasks Task objects and CommonTask.
@@ -12,6 +26,8 @@ import { stripInlineTags } from '../utils/inlineTags';
  * markdown strings directly.
  */
 export class ObsidianMapper {
+  constructor(private readonly statusSet: StatusSet = 'all') {}
+
   /**
    * Parse: ObsidianTask → CommonTask.
    */
@@ -47,14 +63,29 @@ export class ObsidianMapper {
     syncTag?: string,
     format: 'emoji' | 'dataview' = 'emoji',
     globalFilter?: string,
+    statusSymbols: StatusSymbols = DEFAULT_STATUS_SYMBOLS,
+    existing?: ObsidianTask,
   ): string {
+    const checkbox = this.checkbox(task.status, statusSymbols, existing);
     return format === 'dataview'
-      ? this.toDataviewMarkdown(task, syncTag, globalFilter)
-      : this.toEmojiMarkdown(task, syncTag, globalFilter);
+      ? this.toDataviewMarkdown(task, checkbox, syncTag, globalFilter)
+      : this.toEmojiMarkdown(task, checkbox, syncTag, globalFilter);
   }
 
-  private toEmojiMarkdown(task: CommonTask, syncTag?: string, globalFilter?: string): string {
-    let line = task.status === 'DONE' ? '- [x] ' : '- [ ] ';
+  /**
+   * An existing line keeps its own symbol while its status is unchanged, so
+   * statuses we sync as another (in progress as TODO) and custom symbols survive
+   * a rewrite; otherwise the user's configured symbol for the new status.
+   */
+  private checkbox(status: TaskStatus, statusSymbols: StatusSymbols, existing?: ObsidianTask): string {
+    const symbol = existing && this.mapStatus(existing) === status
+      ? existing.status.configuration.symbol
+      : statusSymbols[status];
+    return `- [${symbol}] `;
+  }
+
+  private toEmojiMarkdown(task: CommonTask, checkbox: string, syncTag?: string, globalFilter?: string): string {
+    let line = checkbox;
 
     line += task.title;
 
@@ -62,6 +93,11 @@ export class ObsidianMapper {
     const globalFilterName = this.bareTagName(globalFilter);
     for (const tag of this.nonReservedTags(task.tags, syncTagName, globalFilterName)) {
       line += ` #${tag}`;
+    }
+
+    const signifier = PRIORITY_SIGNIFIERS[task.priority];
+    if (signifier) {
+      line += ` ${signifier}`;
     }
 
     if (task.startDate) {
@@ -91,8 +127,8 @@ export class ObsidianMapper {
     return this.appendBody(line, task.body);
   }
 
-  private toDataviewMarkdown(task: CommonTask, syncTag?: string, globalFilter?: string): string {
-    let line = task.status === 'DONE' ? '- [x] ' : '- [ ] ';
+  private toDataviewMarkdown(task: CommonTask, checkbox: string, syncTag?: string, globalFilter?: string): string {
+    let line = checkbox;
 
     line += task.title;
 
@@ -100,6 +136,10 @@ export class ObsidianMapper {
     const globalFilterName = this.bareTagName(globalFilter);
     for (const tag of this.nonReservedTags(task.tags, syncTagName, globalFilterName)) {
       line += ` #${tag}`;
+    }
+
+    if (task.priority !== 'none') {
+      line += ` [priority:: ${task.priority}]`;
     }
 
     // Dates in obsidian-tasks order: start, scheduled, due, completed
@@ -184,18 +224,26 @@ export class ObsidianMapper {
   }
 
   private mapStatus(task: ObsidianTask): TaskStatus {
+    return inStatusSet(this.statusByType(task), this.statusSet);
+  }
+
+  /** By status type: obsidian-tasks also reports cancelled tasks as isDone. */
+  private statusByType(task: ObsidianTask): TaskStatus {
+    if (task.status.configuration.type === 'CANCELLED') return 'CANCELLED';
+    if (task.status.configuration.type === 'IN_PROGRESS') return 'IN_PROGRESS';
     if (task.isDone) return 'DONE';
     return 'TODO';
   }
 
+  /** obsidian-tasks encodes priority as an enum where None ('3') sits mid-range. */
   private mapPriority(priority: string): TaskPriority {
     const map: Record<string, TaskPriority> = {
-      '1': 'highest',
-      '2': 'high',
-      '3': 'medium',
-      '4': 'medium',
-      '5': 'low',
-      '6': 'lowest',
+      '0': 'highest',
+      '1': 'high',
+      '2': 'medium',
+      '3': 'none',
+      '4': 'low',
+      '5': 'lowest',
     };
     return map[priority] || 'none';
   }

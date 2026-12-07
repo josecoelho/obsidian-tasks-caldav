@@ -15,6 +15,7 @@ import { CommonTask } from '../../../src/sync/types';
 import { IdMapping } from '../../../src/types';
 import { FetchHttpClient } from '../../helpers/fetchHttpClient';
 import { NEXTCLOUD, createIsolatedCalendar } from '../../helpers/nextcloudSetup';
+import { describeStatusRoundTrip } from '../../helpers/statusRoundTrip';
 
 jest.setTimeout(60000);
 
@@ -171,3 +172,5 @@ describe('Nextcloud sync: full adapter cycle (issue #64)', () => {
     expect(mapper.vtodoToTask(vtodos3[0]).title).toBe('Updated from Obsidian');
   });
 });
+
+describeStatusRoundTrip(makeClient);

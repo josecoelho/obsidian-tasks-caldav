@@ -7,7 +7,7 @@ function makeTask(overrides: Partial<ObsidianTask> = {}): ObsidianTask {
     description: 'Buy groceries',
     status: { configuration: { symbol: ' ', name: 'Todo', type: 'TODO' } },
     isDone: false,
-    priority: '0',
+    priority: '3',
     tags: ['#sync'],
     taskLocation: { path: 'Tasks.md', _lineNumber: 1 },
     originalMarkdown: '- [ ] Buy groceries 🆔 20250105-a4f #sync',
@@ -50,12 +50,27 @@ describe('ObsidianMapper', () => {
       expect(mapper.toCommonTask(task, 'id').status).toBe('DONE');
     });
 
+    it('maps an in-progress status by its type', () => {
+      const task = makeTask({ status: { configuration: { symbol: '/', name: 'In Progress', type: 'IN_PROGRESS' } } });
+      expect(mapper.toCommonTask(task, 'id').status).toBe('IN_PROGRESS');
+    });
+
+    it('maps a cancelled status by its type, whatever its symbol', () => {
+      // obsidian-tasks reports cancelled tasks as isDone too.
+      const task = makeTask({
+        isDone: true,
+        status: { configuration: { symbol: '~', name: 'Dropped', type: 'CANCELLED' } },
+      });
+      expect(mapper.toCommonTask(task, 'id').status).toBe('CANCELLED');
+    });
+
     it('should map priorities', () => {
-      expect(mapper.toCommonTask(makeTask({ priority: '1' }), 'id').priority).toBe('highest');
-      expect(mapper.toCommonTask(makeTask({ priority: '2' }), 'id').priority).toBe('high');
-      expect(mapper.toCommonTask(makeTask({ priority: '3' }), 'id').priority).toBe('medium');
-      expect(mapper.toCommonTask(makeTask({ priority: '5' }), 'id').priority).toBe('low');
-      expect(mapper.toCommonTask(makeTask({ priority: '6' }), 'id').priority).toBe('lowest');
+      expect(mapper.toCommonTask(makeTask({ priority: '0' }), 'id').priority).toBe('highest');
+      expect(mapper.toCommonTask(makeTask({ priority: '1' }), 'id').priority).toBe('high');
+      expect(mapper.toCommonTask(makeTask({ priority: '2' }), 'id').priority).toBe('medium');
+      expect(mapper.toCommonTask(makeTask({ priority: '3' }), 'id').priority).toBe('none');
+      expect(mapper.toCommonTask(makeTask({ priority: '4' }), 'id').priority).toBe('low');
+      expect(mapper.toCommonTask(makeTask({ priority: '5' }), 'id').priority).toBe('lowest');
       expect(mapper.toCommonTask(makeTask({ priority: '' }), 'id').priority).toBe('none');
     });
 
@@ -162,6 +177,45 @@ describe('ObsidianMapper', () => {
         .toBe('- [x] Test task 🆔 test-id #sync');
     });
 
+    it("writes CANCELLED with obsidian-tasks' default cancelled symbol", () => {
+      const task = { ...baseTask, status: 'CANCELLED' as const };
+      expect(mapper.toMarkdown(task, 'sync'))
+        .toBe('- [-] Test task 🆔 test-id #sync');
+    });
+
+    describe('status symbols', () => {
+      const symbols = { TODO: ' ', IN_PROGRESS: '>', DONE: 'X', CANCELLED: '~' };
+      const withSymbol = (symbol: string, type: string, isDone: boolean) =>
+        makeTask({ isDone, status: { configuration: { symbol, name: type, type } } });
+
+      it.each([
+        ['IN_PROGRESS', '- [>] '],
+        ['DONE', '- [X] '],
+        ['CANCELLED', '- [~] '],
+      ] as const)('writes %s with the configured symbol', (status, prefix) => {
+        expect(mapper.toMarkdown({ ...baseTask, status }, 'sync', 'emoji', undefined, symbols))
+          .toBe(`${prefix}Test task 🆔 test-id #sync`);
+      });
+
+      it('keeps the existing symbol while the status is unchanged', () => {
+        const onHold = withSymbol('h', 'ON_HOLD', false);
+        expect(mapper.toMarkdown(baseTask, 'sync', 'emoji', undefined, symbols, onHold))
+          .toBe('- [h] Test task 🆔 test-id #sync');
+      });
+
+      it('keeps a custom done symbol on a done task', () => {
+        const customDone = withSymbol('v', 'DONE', true);
+        expect(mapper.toMarkdown({ ...baseTask, status: 'DONE' }, 'sync', 'emoji', undefined, symbols, customDone))
+          .toBe('- [v] Test task 🆔 test-id #sync');
+      });
+
+      it('uses the configured symbol when the status changed', () => {
+        const inProgress = withSymbol('/', 'IN_PROGRESS', false);
+        expect(mapper.toMarkdown({ ...baseTask, status: 'DONE' }, 'sync', 'emoji', undefined, symbols, inProgress))
+          .toBe('- [X] Test task 🆔 test-id #sync');
+      });
+    });
+
     it('should include all dates in correct order', () => {
       const task: CommonTask = {
         ...baseTask, status: 'DONE',
@@ -175,6 +229,34 @@ describe('ObsidianMapper', () => {
       expect(md).toContain('✅ 2025-01-12');
       expect(md.indexOf('🛫')).toBeLessThan(md.indexOf('⏳'));
       expect(md.indexOf('⏳')).toBeLessThan(md.indexOf('📅'));
+    });
+
+    it('emits the priority signifier for every prioritized level', () => {
+      const signifiers: Array<[CommonTask['priority'], string]> = [
+        ['highest', '\u{1F53A}'],
+        ['high', '\u23EB'],
+        ['medium', '\u{1F53C}'],
+        ['low', '\u{1F53D}'],
+        ['lowest', '\u23EC'],
+      ];
+      for (const [priority, signifier] of signifiers) {
+        expect(mapper.toMarkdown({ ...baseTask, priority }, 'sync'))
+          .toBe(`- [ ] Test task ${signifier} \u{1F194} test-id #sync`);
+      }
+    });
+
+    it('emits no signifier for priority none', () => {
+      expect(mapper.toMarkdown({ ...baseTask, priority: 'none' }, 'sync'))
+        .toBe('- [ ] Test task \u{1F194} test-id #sync');
+    });
+
+    it('places the priority signifier after tags and before the dates', () => {
+      const task: CommonTask = {
+        ...baseTask, priority: 'high', tags: ['shopping'], dueDate: '2025-01-15',
+      };
+      const md = mapper.toMarkdown(task, 'sync');
+      expect(md.indexOf('#shopping')).toBeLessThan(md.indexOf('\u23EB'));
+      expect(md.indexOf('\u23EB')).toBeLessThan(md.indexOf('\u{1F4C5}'));
     });
 
     it('should work without sync tag', () => {
@@ -255,6 +337,24 @@ describe('ObsidianMapper', () => {
       const task = { ...baseTask, status: 'DONE' as const };
       expect(mapper.toMarkdown(task, 'sync', 'dataview'))
         .toBe('- [x] Test task [id:: test-id] #sync');
+    });
+
+    it('serializes a CANCELLED task with the configured cancelled symbol', () => {
+      const task = { ...baseTask, status: 'CANCELLED' as const };
+      expect(mapper.toMarkdown(task, 'sync', 'dataview', undefined, { TODO: ' ', IN_PROGRESS: '/', DONE: 'x', CANCELLED: '~' }))
+        .toBe('- [~] Test task [id:: test-id] #sync');
+    });
+
+    it('emits the priority field for every prioritized level', () => {
+      for (const priority of ['highest', 'high', 'medium', 'low', 'lowest'] as const) {
+        expect(mapper.toMarkdown({ ...baseTask, priority }, 'sync', 'dataview'))
+          .toBe(`- [ ] Test task [priority:: ${priority}] [id:: test-id] #sync`);
+      }
+    });
+
+    it('emits no priority field for priority none', () => {
+      expect(mapper.toMarkdown({ ...baseTask, priority: 'none' }, 'sync', 'dataview'))
+        .toBe('- [ ] Test task [id:: test-id] #sync');
     });
 
     it('works without a sync tag', () => {
@@ -409,6 +509,32 @@ describe('ObsidianMapper', () => {
         expect(countOccurrences(md, '#house')).toBe(1);
         task = reparse(md);
       }
+    });
+  });
+
+
+  describe("in a calendar that syncs only open and done", () => {
+    const openDone = new ObsidianMapper('open-done');
+    const withType = (symbol: string, type: string, isDone: boolean) =>
+      makeTask({ isDone, status: { configuration: { symbol, name: type, type } } });
+
+    it.each([
+      ['/', 'IN_PROGRESS', false, 'TODO'],
+      ['-', 'CANCELLED', true, 'DONE'],
+    ] as const)('reads [%s] (%s) as %s', (symbol, type, isDone, expected) => {
+      expect(openDone.toCommonTask(withType(symbol, type, isDone), 'id').status).toBe(expected);
+    });
+
+    it('keeps [/] and [-] on a rewrite', () => {
+      const baseTask = {
+        uid: 'test-id', title: 'Test task', status: 'TODO' as const,
+        dueDate: null, startDate: null, scheduledDate: null, completedDate: null,
+        priority: 'none' as const, tags: [], recurrenceRule: '', body: '',
+      };
+      expect(openDone.toMarkdown(baseTask, 'sync', 'emoji', undefined, undefined, withType('/', 'IN_PROGRESS', false)))
+        .toMatch(/^- \[\/\] /);
+      expect(openDone.toMarkdown({ ...baseTask, status: 'DONE' }, 'sync', 'emoji', undefined, undefined, withType('-', 'CANCELLED', true)))
+        .toMatch(/^- \[-\] /);
     });
   });
 

@@ -57,3 +57,11 @@ test/wdio/vault-dataview/.obsidian/plugins/tasks-caldav-sync/manifest.json
 test/wdio/vault-dataview/.obsidian/plugins/tasks-caldav-sync/styles.css
 test/wdio/vault-dataview/.obsidian/workspace.json
 test/wdio/vault-dataview/.obsidian/workspace-mobile.json
+
+# wdio: custom-status fixture vault — same layout as the dataview vault
+!test/wdio/vault-custom-status/.obsidian/plugins/obsidian-tasks-plugin/data.json
+test/wdio/vault-custom-status/.obsidian/plugins/tasks-caldav-sync/main.js
+test/wdio/vault-custom-status/.obsidian/plugins/tasks-caldav-sync/manifest.json
+test/wdio/vault-custom-status/.obsidian/plugins/tasks-caldav-sync/styles.css
+test/wdio/vault-custom-status/.obsidian/workspace.json
+test/wdio/vault-custom-status/.obsidian/workspace-mobile.json

@@ -13,6 +13,7 @@ import { CommonTask } from '../../../src/sync/types';
 import { IdMapping } from '../../../src/types';
 import { FetchHttpClient } from '../../helpers/fetchHttpClient';
 import { BAIKAL, createIsolatedCalendar } from '../../helpers/baikalSetup';
+import { describeStatusRoundTrip } from '../../helpers/statusRoundTrip';
 
 jest.setTimeout(60000);
 
@@ -142,3 +143,5 @@ describe('Baïkal sync: full adapter cycle', () => {
     expect(mapper.vtodoToTask(vtodos3[0]).title).toBe('Updated from Obsidian');
   });
 });
+
+describeStatusRoundTrip(makeClient);
