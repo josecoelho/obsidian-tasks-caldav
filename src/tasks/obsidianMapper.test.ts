@@ -512,4 +512,30 @@ describe('ObsidianMapper', () => {
     });
   });
 
+
+  describe("in a calendar that syncs only open and done", () => {
+    const openDone = new ObsidianMapper('open-done');
+    const withType = (symbol: string, type: string, isDone: boolean) =>
+      makeTask({ isDone, status: { configuration: { symbol, name: type, type } } });
+
+    it.each([
+      ['/', 'IN_PROGRESS', false, 'TODO'],
+      ['-', 'CANCELLED', true, 'DONE'],
+    ] as const)('reads [%s] (%s) as %s', (symbol, type, isDone, expected) => {
+      expect(openDone.toCommonTask(withType(symbol, type, isDone), 'id').status).toBe(expected);
+    });
+
+    it('keeps [/] and [-] on a rewrite', () => {
+      const baseTask = {
+        uid: 'test-id', title: 'Test task', status: 'TODO' as const,
+        dueDate: null, startDate: null, scheduledDate: null, completedDate: null,
+        priority: 'none' as const, tags: [], recurrenceRule: '', body: '',
+      };
+      expect(openDone.toMarkdown(baseTask, 'sync', 'emoji', undefined, undefined, withType('/', 'IN_PROGRESS', false)))
+        .toMatch(/^- \[\/\] /);
+      expect(openDone.toMarkdown({ ...baseTask, status: 'DONE' }, 'sync', 'emoji', undefined, undefined, withType('-', 'CANCELLED', true)))
+        .toMatch(/^- \[-\] /);
+    });
+  });
+
 });

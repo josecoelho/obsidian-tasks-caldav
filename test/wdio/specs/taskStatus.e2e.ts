@@ -208,4 +208,22 @@ describe('task status round-trips', function () {
     expect(await findVaultLine('Tasks.md', summary)).toMatch(/^- \[x\] /);
     expect(findVtodo(await fetchVtodos(calendarName), summary)).toMatch(/^STATUS:COMPLETED\r?$/m);
   });
+
+  it('syncs in progress as open and cancelled as done when the calendar syncs only open and done', async function () {
+    await useCalendarUrl(calendarName, { syncAllStatuses: false });
+    const started = `Open-done started ${Date.now()}`;
+    const dropped = `Open-done dropped ${Date.now()}`;
+    await setFileContent('Tasks.md', `# Tasks\n- [/] ${started} #sync\n- [-] ${dropped} #sync\n`);
+    await waitForTaskInCache(started);
+    await waitForTaskInCache(dropped);
+
+    await syncNow();
+    await syncNow();
+
+    const ical = await fetchVtodos(calendarName);
+    expect(findVtodo(ical, started)).toMatch(/^STATUS:NEEDS-ACTION\r?$/m);
+    expect(findVtodo(ical, dropped)).toMatch(/^STATUS:COMPLETED\r?$/m);
+    expect(await findVaultLine('Tasks.md', started)).toMatch(/^- \[\/\] /);
+    expect(await findVaultLine('Tasks.md', dropped)).toMatch(/^- \[-\] /);
+  });
 });

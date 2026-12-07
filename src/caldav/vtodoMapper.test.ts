@@ -1522,6 +1522,31 @@ END:VTODO`;
       expect(vtodo.getFirstPropertyValue('completed')).not.toBeNull();
     });
 
+    describe('in a calendar that syncs only open and done', () => {
+      const openDone = new VTODOMapper('open-done');
+      const statusOf = (ics: string) => openDone.vtodoToTask({ url: 'u', etag: 'e', data: ics }).status;
+
+      it.each([
+        ['IN-PROCESS', 'TODO'],
+        ['CANCELLED', 'DONE'],
+      ])('reads %s as %s', (vtodoStatus, expected) => {
+        expect(statusOf(serverVTODO([`STATUS:${vtodoStatus}`]))).toBe(expected);
+      });
+
+      it("keeps the server's IN-PROCESS and PERCENT-COMPLETE when the task is open", () => {
+        const existing = serverVTODO(['STATUS:IN-PROCESS', 'PERCENT-COMPLETE:42']);
+        const vtodo = parseVTODO(openDone.taskToVTODO(openTask, 'foreign-uid', existing));
+        expect(vtodo.getFirstPropertyValue('status')).toBe('IN-PROCESS');
+        expect(vtodo.getFirstPropertyValue('percent-complete')).toBe(42);
+      });
+
+      it("keeps the server's CANCELLED when the task is done", () => {
+        const existing = serverVTODO(['STATUS:CANCELLED']);
+        const done = { ...openTask, status: 'DONE' as const, completedDate: '2026-03-01' };
+        expect(parseVTODO(openDone.taskToVTODO(done, 'foreign-uid', existing)).getFirstPropertyValue('status')).toBe('CANCELLED');
+      });
+    });
+
     describe('STATUS semantics on the round-trip', () => {
       it('writes IN-PROCESS when a task is set in progress in Obsidian', () => {
         const existing = serverVTODO(['STATUS:NEEDS-ACTION']);

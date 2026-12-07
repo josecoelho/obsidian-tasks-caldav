@@ -1,4 +1,4 @@
-import { CommonTask, SyncChange } from "./types";
+import { CommonTask, StatusSet, SyncChange } from "./types";
 import {
 	ObsidianTask,
 	TaskWithBody,
@@ -16,6 +16,7 @@ export interface ApplyChangesResult {
 
 export interface ObsidianSyncSettings {
 	syncTag?: string;
+	statusSet?: StatusSet;
 	newTasksDestination: string;
 	newTasksSection?: string;
 	includeObsidianLink?: boolean;
@@ -39,7 +40,7 @@ export class ObsidianAdapter {
 	) {
 		this.wrapper = wrapper;
 		this.settings = settings;
-		this.mapper = mapper ?? new ObsidianMapper();
+		this.mapper = mapper ?? new ObsidianMapper(settings.statusSet);
 	}
 
 	isReady(): boolean {

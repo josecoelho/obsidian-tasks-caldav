@@ -1,5 +1,5 @@
 import { RRule } from 'rrule';
-import { CommonTask, TaskStatus, TaskPriority } from '../sync/types';
+import { CommonTask, StatusSet, TaskStatus, TaskPriority, inStatusSet } from '../sync/types';
 import { ObsidianTask } from './obsidianTasksWrapper';
 import { DEFAULT_STATUS_SYMBOLS, StatusSymbols } from './statusSymbols';
 import { stripInlineTags } from '../utils/inlineTags';
@@ -26,6 +26,8 @@ const PRIORITY_SIGNIFIERS: Record<TaskPriority, string> = {
  * markdown strings directly.
  */
 export class ObsidianMapper {
+  constructor(private readonly statusSet: StatusSet = 'all') {}
+
   /**
    * Parse: ObsidianTask → CommonTask.
    */
@@ -221,8 +223,12 @@ export class ObsidianMapper {
     return tags.map(tag => tag.replace(/^#/, ''));
   }
 
-  /** By status type: obsidian-tasks also reports cancelled tasks as isDone. */
   private mapStatus(task: ObsidianTask): TaskStatus {
+    return inStatusSet(this.statusByType(task), this.statusSet);
+  }
+
+  /** By status type: obsidian-tasks also reports cancelled tasks as isDone. */
+  private statusByType(task: ObsidianTask): TaskStatus {
     if (task.status.configuration.type === 'CANCELLED') return 'CANCELLED';
     if (task.status.configuration.type === 'IN_PROGRESS') return 'IN_PROGRESS';
     if (task.isDone) return 'DONE';

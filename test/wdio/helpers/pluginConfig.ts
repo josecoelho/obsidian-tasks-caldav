@@ -52,6 +52,8 @@ export async function useCalendarUrl(
       username: args.username,
       password: args.password,
       calendarUrl: args.calendarUrl,
+      // As the settings UI stores it for a newly added calendar.
+      syncAllStatuses: true,
       ...args.overrides,
     }];
     await plugin.saveSettings();

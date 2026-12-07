@@ -1,5 +1,20 @@
 export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'DONE' | 'CANCELLED';
 
+/**
+ * The statuses a calendar syncs. 'open-done' is for servers that store a task
+ * only as open or done (e.g. Vikunja): a status they cannot keep would come
+ * back changed and silently rewrite the vault task.
+ */
+export type StatusSet = 'all' | 'open-done';
+
+/** In the open/done set, in progress travels as open and cancelled as done. */
+export function inStatusSet(status: TaskStatus, set: StatusSet): TaskStatus {
+  if (set === 'all') return status;
+  if (status === 'IN_PROGRESS') return 'TODO';
+  if (status === 'CANCELLED') return 'DONE';
+  return status;
+}
+
 /** Not yet completed or cancelled. */
 export function isOpen(status: TaskStatus): boolean {
   return status === 'TODO' || status === 'IN_PROGRESS';
