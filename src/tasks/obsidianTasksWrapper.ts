@@ -38,13 +38,13 @@ export interface ObsidianTask {
 
 /** obsidian-tasks' default symbol for its built-in Cancelled status. */
 const DEFAULT_CANCELLED_SYMBOL = '-';
-const DONE_SYMBOL = 'x';
 
 /** The obsidian-tasks persisted settings our writes must follow. */
 export interface TasksPluginConfig {
     format: 'emoji' | 'dataview';
     globalFilter: string;
-    cancelledSymbol: string;
+    /** null when the user has no status of type CANCELLED. */
+    cancelledSymbol: string | null;
 }
 
 /** The slice of obsidian-tasks' persisted `statusSettings` we read. */
@@ -505,14 +505,13 @@ export class ObsidianTasksWrapper {
     /**
      * obsidian-tasks lets users remap status symbols, so a cancelled task is
      * identified by status type, not by `-`. Without saved status settings
-     * obsidian-tasks uses its defaults, where Cancelled is `-`. When the user
-     * has no CANCELLED status at all, a cancelled task is written as done:
-     * the closest state their configuration can express.
+     * obsidian-tasks uses its defaults, where Cancelled is `-`. null when the
+     * user has no CANCELLED status, so the vault cannot show a cancellation.
      */
-    private findCancelledSymbol(statusSettings: TasksStatusSettings | undefined): string {
+    private findCancelledSymbol(statusSettings: TasksStatusSettings | undefined): string | null {
         if (!statusSettings) return DEFAULT_CANCELLED_SYMBOL;
         const statuses = [...(statusSettings.coreStatuses ?? []), ...(statusSettings.customStatuses ?? [])];
-        return statuses.find(status => status.type === 'CANCELLED')?.symbol ?? DONE_SYMBOL;
+        return statuses.find(status => status.type === 'CANCELLED')?.symbol ?? null;
     }
 
 }

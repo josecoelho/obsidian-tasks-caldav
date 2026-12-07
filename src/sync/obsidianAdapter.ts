@@ -46,6 +46,12 @@ export class ObsidianAdapter {
 		return this.wrapper.initialize();
 	}
 
+	/** Whether the user's obsidian-tasks has a status that can show a cancellation. */
+	async showsCancellations(): Promise<boolean> {
+		const { cancelledSymbol } = await this.wrapper.getTasksPluginConfig();
+		return cancelledSymbol !== null;
+	}
+
 	/**
 	 * Mint a fresh, collision-free task ID drawn from this run's used-ID set
 	 * (populated from the whole vault during fetchTasks). Used by the sync

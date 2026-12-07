@@ -98,6 +98,8 @@ const mockFilterByTag = jest.fn().mockImplementation(
   },
 );
 const mockExtractId = jest.fn().mockImplementation((task: ObsidianTask) => task.id || null);
+const DEFAULT_TASKS_CONFIG = { format: 'emoji', globalFilter: '', cancelledSymbol: '-' };
+const mockGetTasksPluginConfig = jest.fn().mockResolvedValue(DEFAULT_TASKS_CONFIG);
 const mockGetToggleCommand = jest.fn().mockReturnValue(
   (line: string, _path: string) => {
     // Simulate obsidian-tasks toggle: mark done and add completion date
@@ -117,7 +119,7 @@ jest.mock('../tasks/obsidianTasksWrapper', () => ({
     filterByTag: mockFilterByTag,
     extractId: mockExtractId,
     getToggleCommand: mockGetToggleCommand,
-    getTasksPluginConfig: jest.fn().mockResolvedValue({ format: 'emoji', globalFilter: '' }),
+    getTasksPluginConfig: mockGetTasksPluginConfig,
   })),
 }));
 
@@ -166,6 +168,7 @@ jest.mock('../storage/syncStorage', () => ({
 describe('SyncEngine', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockGetTasksPluginConfig.mockResolvedValue(DEFAULT_TASKS_CONFIG);
     mockWrapperInitialize.mockReturnValue(true);
     mockGetAllTasksWithBody.mockResolvedValue([]);
     mockFindTaskById.mockReturnValue(null);
@@ -1963,6 +1966,38 @@ describe('SyncEngine', () => {
       expect(result.success).toBe(true);
       expect(result.deleted.toObsidian).toBe(1);
       expect(mockDeleteVTODOByUID).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('without a cancelled status in obsidian-tasks', () => {
+    it('neither pulls a server cancellation nor reopens the server task', async () => {
+      mockGetTasksPluginConfig.mockResolvedValue({ ...DEFAULT_TASKS_CONFIG, cancelledSymbol: null });
+      const open = makeObsidianTask({
+        description: 'Open task',
+        id: 'task-001',
+        tags: [],
+        originalMarkdown: '- [ ] Open task 🆔 task-001',
+      });
+      mockGetAllTasksWithBody.mockResolvedValue(withBody(open));
+      mockFetchVTODOs.mockResolvedValue([makeCalObj('caldav-uid-001', 'Open task', ['STATUS:CANCELLED'])]);
+      mockGetBaseline.mockReturnValue([{
+        uid: 'task-001', title: 'Open task', status: 'TODO',
+        dueDate: null, startDate: null, scheduledDate: null, completedDate: null,
+        priority: 'none', tags: [], recurrenceRule: '', body: '',
+      }]);
+      mockGetIdMapping.mockReturnValue({
+        taskIdToCaldavUid: { 'task-001': 'caldav-uid-001' },
+        caldavUidToTaskId: { 'caldav-uid-001': 'task-001' },
+      });
+
+      const engine = new SyncEngine(new App(), makeCalendarMapping(), makeSettings());
+      await engine.initialize();
+      const result = await engine.sync();
+
+      expect(result.success).toBe(true);
+      expect(result.details.toObsidian).toEqual([]);
+      expect(result.details.toCalDAV).toEqual([]);
+      expect(mockUpdateVTODO).not.toHaveBeenCalled();
     });
   });
 

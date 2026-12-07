@@ -7,6 +7,7 @@ import { CalDAVAdapter } from "./caldavAdapter";
 import { ObsidianAdapter } from "./obsidianAdapter";
 import { diff } from "./diff";
 import { applicableChanges } from "./applicableChanges";
+import { hideCancellations } from "./hideCancellations";
 import { SyncProgress } from "./progress";
 import { CommonTask, Conflict, ConflictStrategy, SyncChange } from "./types";
 import { storageIdForCalendar } from "../utils/calendarStorageId";
@@ -83,9 +84,10 @@ export class SyncEngine {
 
 			const idMapping = this.storage.getIdMapping();
 
-			const caldavTasks = await this.caldavAdapter.fetchTasks(idMapping);
+			const fetchedCaldavTasks = await this.caldavAdapter.fetchTasks(idMapping);
 			const obsidianTasks = await this.obsidianAdapter.fetchTasks();
-			const baseline = this.getOrSeedBaseline(obsidianTasks, caldavTasks, idMapping);
+			const baseline = this.getOrSeedBaseline(obsidianTasks, fetchedCaldavTasks, idMapping);
+			const caldavTasks = await this.asShownInVault(fetchedCaldavTasks, baseline);
 
 			const changeset = diff(obsidianTasks, caldavTasks, baseline, this.conflictStrategy());
 			const applicable = applicableChanges(changeset, this.direction());
@@ -163,6 +165,12 @@ export class SyncEngine {
 		return this.settings.autoResolveObsidianWins
 			? "obsidian-wins"
 			: "caldav-wins";
+	}
+
+	private async asShownInVault(caldavTasks: CommonTask[], baseline: CommonTask[]): Promise<CommonTask[]> {
+		return await this.obsidianAdapter.showsCancellations()
+			? caldavTasks
+			: hideCancellations(caldavTasks, baseline);
 	}
 
 	private getOrSeedBaseline(

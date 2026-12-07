@@ -102,6 +102,29 @@ describe('task status round-trips', function () {
     expect(await findVaultLine('Inbox.md', summary)).toMatch(/^- \[-\] /);
   });
 
+  it('completes a cancelled task when the server marks it done', async function () {
+    const uid = `wdio-cancel-then-done-${Date.now()}`;
+    const summary = `Cancelled then done ${Date.now()}`;
+    await putVtodo(calendarName, uid, buildVtodoIcs(uid, summary, { STATUS: 'CANCELLED' }));
+    await syncNow();
+    await browser.waitUntil(async () => (await findVaultLine('Inbox.md', summary)).startsWith('- [-] '),
+      { timeout: 15000, interval: 500, timeoutMsg: `"${summary}" was not pulled into Inbox.md as cancelled` });
+
+    await putVtodo(calendarName, uid, buildVtodoIcs(uid, summary, {
+      STATUS: 'COMPLETED',
+      COMPLETED: '20260301T090000Z',
+      'PERCENT-COMPLETE': '100',
+    }));
+    await syncNow();
+    await browser.waitUntil(async () => (await findVaultLine('Inbox.md', summary)).startsWith('- [x] '),
+      { timeout: 15000, interval: 500, timeoutMsg: `"${summary}" was not completed in Inbox.md` });
+
+    // obsidian-tasks' toggle would have advanced [-] to [ ] and reopened the server task.
+    await syncNow();
+    expect(await findVaultLine('Inbox.md', summary)).toMatch(/^- \[x\] /);
+    expect(findVtodo(await fetchVtodos(calendarName), summary)).toMatch(/^STATUS:COMPLETED\r?$/m);
+  });
+
   it('pushes a task cancelled in Obsidian as CANCELLED, not COMPLETED', async function () {
     const summary = `Cancelled in vault ${Date.now()}`;
     await setFileContent('Tasks.md', `# Tasks\n- [ ] ${summary} #sync\n`);

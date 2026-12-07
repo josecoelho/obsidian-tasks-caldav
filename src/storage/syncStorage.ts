@@ -3,6 +3,12 @@ import { IdMapping, SyncState } from '../types';
 import { CommonTask } from '../sync/types';
 
 /**
+ * 2: cancelled tasks are written to the vault as obsidian-tasks' cancelled
+ * status. Version 1 wrote them as an open `[ ]`.
+ */
+const BASELINE_VERSION = 2;
+
+/**
  * Manages persistence of sync-related data in .caldav-sync/ directory.
  * Files: id-mapping.json, state.json, baseline.json
  *
@@ -62,7 +68,8 @@ export class SyncStorage {
     if (!(await adapter.exists(this.statePath))) {
       const initialState: SyncState = {
         lastSyncTime: new Date().toISOString(),
-        conflicts: []
+        conflicts: [],
+        baselineVersion: BASELINE_VERSION,
       };
       await adapter.write(this.statePath, JSON.stringify(initialState, null, 2));
     }
@@ -82,6 +89,33 @@ export class SyncStorage {
     this.stateDirty = false;
     this.baselineDirty = false;
     this.idMappingDirty = false;
+    this.migrateBaseline();
+  }
+
+  /**
+   * Bring a baseline saved by an older version up to BASELINE_VERSION. Marks
+   * data dirty only when something changed; otherwise the version reaches disk
+   * with the state saved at the end of the next sync.
+   */
+  private migrateBaseline(): void {
+    const state = this.getState();
+    if ((state.baselineVersion ?? 1) < 2) {
+      this.reopenVersion1Cancellations();
+    }
+    state.baselineVersion = BASELINE_VERSION;
+  }
+
+  /**
+   * Version 1 wrote a pulled CANCELLED task to the vault as `[ ]`, so its
+   * baseline CANCELLED stands for an open vault line. Recording it as TODO lets
+   * the next sync pull the server's cancellation as `[-]` instead of reading the
+   * open line as a reopen and un-cancelling the task on the server.
+   */
+  private reopenVersion1Cancellations(): void {
+    const baseline = this.getBaseline();
+    if (!baseline.some(task => task.status === 'CANCELLED')) return;
+    this.setBaseline(baseline.map(task => task.status === 'CANCELLED' ? { ...task, status: 'TODO' } : task));
+    this.stateDirty = true;
   }
 
   /**

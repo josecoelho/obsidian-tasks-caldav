@@ -87,9 +87,16 @@ export async function waitForTaskInCache(text: string): Promise<void> {
   }, { timeout: 20000, interval: 500, timeoutMsg: `task "${text}" never appeared in obsidian-tasks cache` });
 }
 
-/** Dispatch the sync-now command and pause for the async pipeline to settle.
- *  Callers must add their own waitUntil on the observable end state. */
+/** Dispatch the sync-now command and wait until the run has finished, so a
+ *  following assertion that nothing changed is meaningful. The command takes
+ *  the plugin's sync gate synchronously and releases it only after every
+ *  engine has synced; `syncGate` is private in TypeScript but readable here. */
 export async function syncNow(): Promise<void> {
   await browser.executeObsidianCommand('tasks-caldav-sync:sync-now');
-  await browser.pause(4000);
+  await browser.waitUntil(async () => browser.executeObsidian(({ app }) => {
+    const plugin = (app as any).plugins.plugins['tasks-caldav-sync'];
+    return !plugin.syncGate.running;
+  }), { timeout: 30000, interval: 250, timeoutMsg: 'sync did not finish within 30s' });
+  // Give obsidian-tasks time to re-index the lines the sync wrote.
+  await browser.pause(1000);
 }

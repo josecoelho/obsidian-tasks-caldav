@@ -130,7 +130,7 @@ describe('SyncStorage', () => {
 
       await storage.initialize();
 
-      expect(storage.getState()).toEqual(existingState);
+      expect(storage.getState()).toEqual({ ...existingState, baselineVersion: 2 });
     });
   });
 
@@ -301,6 +301,55 @@ describe('SyncStorage', () => {
       const baseline = storage.getBaseline();
       expect(baseline).toHaveLength(1);
       expect(baseline[0].body).toBe('');
+    });
+
+    // Before cancelled tasks were written as `[-]`, a pulled CANCELLED task was
+    // written to the vault as `[ ]`, so an old baseline's CANCELLED stands for an
+    // open vault line. Left as-is, the vault's `[ ]` would read as a reopen and
+    // un-cancel the task on the server.
+    it('reads CANCELLED in a baseline saved before baseline versioning as TODO', async () => {
+      setupExistingAdapter(adapter, {
+        baseline: [
+          makeCommonTask({ uid: 'cancelled', status: 'CANCELLED' }),
+          makeCommonTask({ uid: 'done', status: 'DONE' }),
+        ],
+      });
+
+      await storage.initialize();
+
+      expect(storage.getBaseline().map(t => [t.uid, t.status])).toEqual([['cancelled', 'TODO'], ['done', 'DONE']]);
+    });
+
+    it('persists the migrated baseline and its version on save', async () => {
+      setupExistingAdapter(adapter, { baseline: [makeCommonTask({ status: 'CANCELLED' })] });
+      await storage.initialize();
+
+      await storage.save();
+
+      const written = new Map((adapter.write.mock.calls as [string, string][]).map(([path, body]) => [path, body]));
+      const [baselinePath, statePath] = [...written.keys()].sort();
+      expect((JSON.parse(written.get(baselinePath)!) as CommonTask[])[0].status).toBe('TODO');
+      expect((JSON.parse(written.get(statePath)!) as SyncState).baselineVersion).toBe(2);
+    });
+
+    it('keeps CANCELLED in a versioned baseline', async () => {
+      setupExistingAdapter(adapter, {
+        state: { lastSyncTime: '2025-01-01T00:00:00.000Z', conflicts: [], baselineVersion: 2 },
+        baseline: [makeCommonTask({ status: 'CANCELLED' })],
+      });
+
+      await storage.initialize();
+
+      expect(storage.getBaseline()[0].status).toBe('CANCELLED');
+    });
+
+    it('stamps the current version into new state files', async () => {
+      setupFreshAdapter(adapter);
+
+      await storage.initialize();
+
+      const stateWrite = (adapter.write.mock.calls as [string, string][]).find(([path]) => path.includes('state.json'));
+      expect((JSON.parse(stateWrite![1]) as SyncState).baselineVersion).toBe(2);
     });
   });
 

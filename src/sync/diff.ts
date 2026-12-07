@@ -31,7 +31,15 @@ function caldavKey(task: CommonTask): string {
   return task.uid || task.caldavId || '';
 }
 
+/**
+ * 'complete' is applied through obsidian-tasks' toggle, which only completes an
+ * open task: on a cancelled one it advances to the next status, reopening it.
+ * A cancelled task that becomes done is therefore a plain update.
+ */
 function resolveChangeType(current: CommonTask, baseline: CommonTask): 'update' | 'complete' {
+  if (baseline.status === 'CANCELLED') {
+    return 'update';
+  }
   if (baseline.status !== 'DONE' && current.status === 'DONE') {
     return 'complete';
   }

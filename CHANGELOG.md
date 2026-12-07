@@ -5,7 +5,7 @@
 ### Bug Fixes
 
 - **Fixed off-by-one priority mapping.** obsidian-tasks encodes priority as an enum where `None` sits mid-range, so every level was shifted: tasks without a priority were pushed as `PRIORITY:5` (arriving as `!!` in Apple Reminders, and coming back on every sync), and 🔺 Highest tasks lost their priority entirely (#161).
-- **Cancelled tasks stay cancelled.** The plugin now reads obsidian-tasks statuses by type and writes your configured cancelled symbol (e.g. `- [-]`). Previously a server-cancelled task was written to the vault as open and then pushed back as `NEEDS-ACTION`, a vault `[-]` task was pushed as `COMPLETED`, and ID write-back rewrote `[-]` as `[x]`.
+- **Cancelled tasks stay cancelled.** The plugin now reads obsidian-tasks statuses by type and writes your configured cancelled symbol (e.g. `- [-]`). Previously a server-cancelled task was written to the vault as open and then pushed back as `NEEDS-ACTION`, a vault `[-]` task was pushed as `COMPLETED`, and ID write-back rewrote `[-]` as `[x]`. On the first sync after upgrading, server-cancelled tasks that the previous version had written as open are pulled in as cancelled rather than un-cancelled on the server. If your obsidian-tasks has no status of type Cancelled, server cancellations are not pulled, so they are neither turned into completions nor undone.
 
 ## 1.6.0
 
