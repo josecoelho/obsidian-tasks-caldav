@@ -33,11 +33,12 @@ function caldavKey(task: CommonTask): string {
 
 /**
  * 'complete' is applied through obsidian-tasks' toggle, which only completes an
- * open task: on a cancelled one it advances to the next status, reopening it.
- * A cancelled task that becomes done is therefore a plain update.
+ * open task: on a cancelled or done one it advances to the next status,
+ * reopening it. So a change only completes a task that is still open on the
+ * receiving side; otherwise it is a plain update.
  */
-function resolveChangeType(current: CommonTask, baseline: CommonTask): 'update' | 'complete' {
-  if (baseline.status === 'CANCELLED') {
+function resolveChangeType(current: CommonTask, baseline: CommonTask, receiving: CommonTask): 'update' | 'complete' {
+  if (receiving.status !== 'TODO') {
     return 'update';
   }
   if (baseline.status !== 'DONE' && current.status === 'DONE') {
@@ -106,9 +107,9 @@ export function diff(
         }
         // Conflict: both sides modified
         if (strategy === 'obsidian-wins') {
-          toCalDAV.push({ type: resolveChangeType(obs, base), task: obs, previousVersion: base });
+          toCalDAV.push({ type: resolveChangeType(obs, base, cal), task: obs, previousVersion: base });
         } else {
-          toObsidian.push({ type: resolveChangeType(cal, base), task: cal, previousVersion: base });
+          toObsidian.push({ type: resolveChangeType(cal, base, obs), task: cal, previousVersion: base });
         }
         conflicts.push({
           uid,
@@ -117,9 +118,9 @@ export function diff(
           baselineVersion: base,
         });
       } else if (obsChanged) {
-        toCalDAV.push({ type: resolveChangeType(obs, base), task: obs, previousVersion: base });
+        toCalDAV.push({ type: resolveChangeType(obs, base, cal), task: obs, previousVersion: base });
       } else if (calChanged) {
-        toObsidian.push({ type: resolveChangeType(cal, base), task: cal, previousVersion: base });
+        toObsidian.push({ type: resolveChangeType(cal, base, obs), task: cal, previousVersion: base });
       }
       // Neither changed — no-op
 

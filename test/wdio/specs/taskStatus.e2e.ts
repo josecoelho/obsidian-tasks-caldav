@@ -148,4 +148,40 @@ describe('task status round-trips', function () {
     expect(await findVaultLine('Tasks.md', renamed)).toMatch(/^- \[\/\] /);
     expect(await cachedStatusType(renamed)).toBe('IN_PROGRESS');
   });
+
+  it('reopens a server-cancelled task when it is unchecked in Obsidian, and it stays open', async function () {
+    const uid = `wdio-uncancel-${Date.now()}`;
+    const summary = `Uncancelled ${Date.now()}`;
+    await putVtodo(calendarName, uid, buildVtodoIcs(uid, summary, { STATUS: 'CANCELLED' }));
+    await syncNow();
+    await browser.waitUntil(async () => (await findVaultLine('Inbox.md', summary)).startsWith('- [-] '),
+      { timeout: 15000, interval: 500, timeoutMsg: `"${summary}" was not pulled into Inbox.md as cancelled` });
+
+    await replaceInFile('Inbox.md', `- [-] ${summary}`, `- [ ] ${summary}`);
+    await waitForCachedDone(summary, false);
+    await syncNow();
+    await syncNow();
+
+    expect(findVtodo(await fetchVtodos(calendarName), summary)).toMatch(/^STATUS:NEEDS-ACTION\r?$/m);
+    expect(await findVaultLine('Inbox.md', summary)).toMatch(/^- \[ \] /);
+  });
+
+  it('completes a vault-cancelled task when the server completes it in the same sync', async function () {
+    const summary = `Conflicting close ${Date.now()}`;
+    await setFileContent('Tasks.md', `# Tasks\n- [ ] ${summary} #sync\n`);
+    await waitForTaskInCache(summary);
+    await syncNow();
+    const uid = uidForSummary(await fetchVtodos(calendarName), summary);
+
+    // Both sides change before the next sync; the server wins the conflict.
+    await replaceInFile('Tasks.md', `- [ ] ${summary}`, `- [-] ${summary}`);
+    await waitForCachedDone(summary, true);
+    await putVtodo(calendarName, uid, buildVtodoIcs(uid, summary, { STATUS: 'COMPLETED', COMPLETED: '20260301T090000Z' }));
+    await syncNow();
+    await syncNow();
+
+    // obsidian-tasks' toggle would have turned [-] into [ ] and reopened the server task.
+    expect(await findVaultLine('Tasks.md', summary)).toMatch(/^- \[x\] /);
+    expect(findVtodo(await fetchVtodos(calendarName), summary)).toMatch(/^STATUS:COMPLETED\r?$/m);
+  });
 });

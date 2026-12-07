@@ -1561,12 +1561,10 @@ END:VTODO`;
         expect(vtodo.getFirstProperty('percent-complete')).toBeNull();
       });
 
-      // Vaults written before cancelled tasks became `[-]` show them as `[ ]`;
-      // reopening from CANCELLED would un-cancel those on the server.
-      it('keeps a server CANCELLED when the vault task is open', () => {
+      it('reopens a CANCELLED task to NEEDS-ACTION when it is unchecked in Obsidian', () => {
         const existing = serverVTODO(['STATUS:CANCELLED']);
         const out = mapper.taskToVTODO(openTask, 'foreign-uid', existing);
-        expect(parseVTODO(out).getFirstPropertyValue('status')).toBe('CANCELLED');
+        expect(parseVTODO(out).getFirstPropertyValue('status')).toBe('NEEDS-ACTION');
       });
 
       it('overrides STATUS to CANCELLED on a terminal CANCELLED transition', () => {

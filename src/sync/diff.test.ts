@@ -600,6 +600,18 @@ describe('diff', () => {
       expect(result.toObsidian[0].task.status).toBe('DONE');
     });
 
+    it.each(['CANCELLED', 'DONE'] as const)('emits update, not complete, when CalDAV wins a completion conflict over a %s vault task', (vaultStatus) => {
+      const baseline = makeCommonTask({ uid: 't1', status: 'TODO' });
+      const obsidian = makeCommonTask({ uid: 't1', status: vaultStatus, completedDate: vaultStatus === 'DONE' ? '2025-01-14' : null });
+      const caldav = makeCommonTask({ uid: 't1', status: 'DONE', completedDate: '2025-01-15' });
+
+      const result = diff([obsidian], [caldav], [baseline], 'caldav-wins');
+
+      expect(result.toObsidian).toHaveLength(1);
+      expect(result.toObsidian[0].type).toBe('update');
+      expect(result.toObsidian[0].task.status).toBe('DONE');
+    });
+
     it('emits update, not complete, when Obsidian completes a cancelled task', () => {
       const baseline = makeCommonTask({ uid: 't1', status: 'CANCELLED' });
       const obsidian = makeCommonTask({ uid: 't1', status: 'DONE', completedDate: '2025-01-15' });
