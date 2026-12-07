@@ -13,7 +13,7 @@ function makeObsidianTask(overrides: Partial<ObsidianTask> = {}): ObsidianTask {
     description: 'Test task',
     status: { configuration: { symbol: ' ', name: 'Todo', type: 'TODO' } },
     isDone: false,
-    priority: '0',
+    priority: '3',
     tags: ['#sync'],
     taskLocation: { path: 'Tasks.md', _lineNumber: 1 },
     originalMarkdown: '- [ ] Test task [id::20250101-abc] #sync',
@@ -1984,6 +1984,60 @@ describe('SyncEngine', () => {
       expect(result.success).toBe(true);
       expect(result.deleted.toObsidian).toBe(1);
       expect(mockDeleteVTODOByUID).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('reopening a completed task', () => {
+    it('pushes the vault un-completion to the server as NEEDS-ACTION', () => {
+      // The task was completed on the server, pulled into the vault as done,
+      // then unchecked in Obsidian. Leaving STATUS:COMPLETED standing made the
+      // next fetch read the task as done again and re-complete it in the vault.
+      const reopened = makeObsidianTask({
+        description: 'Reopened task',
+        id: 'task-001',
+        tags: ['#sync'],
+        originalMarkdown: '- [ ] Reopened task 🆔 task-001 #sync',
+      });
+      const vtodo = makeCalObj('caldav-uid-001', 'Reopened task', [
+        'STATUS:COMPLETED',
+        'COMPLETED:20260301T090000Z',
+        'PERCENT-COMPLETE:100',
+      ]);
+
+      mockGetAllTasksWithBody.mockResolvedValue(withBody(reopened));
+      mockFetchVTODOs.mockResolvedValue([vtodo]);
+      mockGetBaseline.mockReturnValue([{
+        uid: 'task-001',
+        title: 'Reopened task',
+        status: 'DONE',
+        dueDate: null,
+        startDate: null,
+        scheduledDate: null,
+        completedDate: '2026-03-01',
+        priority: 'none',
+        tags: [],
+        recurrenceRule: '',
+        body: '',
+      }]);
+      mockGetIdMapping.mockReturnValue({
+        taskIdToCaldavUid: { 'task-001': 'caldav-uid-001' },
+        caldavUidToTaskId: { 'caldav-uid-001': 'task-001' },
+      });
+      mockFetchVTODOByUID.mockResolvedValue(vtodo);
+
+      const engine = new SyncEngine(new App(), makeCalendarMapping(), makeSettings());
+
+      return engine.initialize().then(() => engine.sync()).then((result) => {
+        expect(result.success).toBe(true);
+        expect(result.details.toCalDAV.map(c => c.type)).toEqual(['update']);
+        expect(result.details.toObsidian).toEqual([]);
+
+        const [, pushed] = mockUpdateVTODO.mock.calls[0] as [unknown, string];
+        expect(pushed).toContain('STATUS:NEEDS-ACTION');
+        expect(pushed).not.toContain('STATUS:COMPLETED');
+        expect(pushed).not.toContain('COMPLETED:');
+        expect(pushed).not.toContain('PERCENT-COMPLETE');
+      });
     });
   });
 
