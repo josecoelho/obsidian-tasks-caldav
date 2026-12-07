@@ -1,6 +1,6 @@
 import { browser } from '@wdio/globals';
 import { createIsolatedCalendar } from '../../helpers/radicaleSetup';
-import { useCalendarUrl, waitForTaskInCache, syncNow } from '../helpers/pluginConfig';
+import { cachedStatusType, useCalendarUrl, waitForTaskInCache, syncNow } from '../helpers/pluginConfig';
 import { fetchVtodos, findVtodo, uidForSummary } from '../helpers/calendarQuery';
 import { buildVtodoIcs, putVtodo } from '../helpers/serverVtodo';
 import { findVaultLine, readVaultFile, replaceInFile, setFileContent } from '../helpers/vaultEdit';
@@ -15,14 +15,6 @@ async function waitForCachedDone(text: string, isDone: boolean): Promise<void> {
     interval: 500,
     timeoutMsg: `"${text}" never reached isDone=${isDone} in obsidian-tasks cache`,
   });
-}
-
-/** The status type obsidian-tasks resolved for the task, from the user's status config. */
-async function cachedStatusType(text: string): Promise<string | undefined> {
-  return browser.executeObsidian(({ app }, t) => {
-    const tp = (app as any).plugins.plugins['obsidian-tasks-plugin'];
-    return tp.getTasks().find((task: any) => task.description.includes(t))?.status.configuration.type;
-  }, text);
 }
 
 /** Uncheck a task the way obsidian-tasks' toggle does: open checkbox, no ✅ done date. */

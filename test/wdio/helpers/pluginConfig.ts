@@ -87,6 +87,15 @@ export async function waitForTaskInCache(text: string): Promise<void> {
   }, { timeout: 20000, interval: 500, timeoutMsg: `task "${text}" never appeared in obsidian-tasks cache` });
 }
 
+/** The status type obsidian-tasks resolved for the task whose description
+ *  includes `text`, from the vault's own status settings. */
+export async function cachedStatusType(text: string): Promise<string | undefined> {
+  return browser.executeObsidian(({ app }, t) => {
+    const tp = (app as any).plugins.plugins['obsidian-tasks-plugin'];
+    return tp.getTasks().find((task: any) => task.description.includes(t))?.status.configuration.type;
+  }, text);
+}
+
 /** Dispatch the sync-now command and wait until the run has finished, so a
  *  following assertion that nothing changed is meaningful. The command takes
  *  the plugin's sync gate synchronously and releases it only after every
