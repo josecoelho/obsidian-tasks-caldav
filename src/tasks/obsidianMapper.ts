@@ -60,7 +60,7 @@ export class ObsidianMapper {
     syncTag?: string,
     format: 'emoji' | 'dataview' = 'emoji',
     globalFilter?: string,
-    cancelledSymbol: string | null = '-',
+    cancelledSymbol = '-',
   ): string {
     const checkbox = this.checkbox(task.status, cancelledSymbol);
     return format === 'dataview'
@@ -68,9 +68,8 @@ export class ObsidianMapper {
       : this.toEmojiMarkdown(task, checkbox, syncTag, globalFilter);
   }
 
-  /** Without a cancelled status (see hideCancellations) done is the closest state. */
-  private checkbox(status: TaskStatus, cancelledSymbol: string | null): string {
-    const symbols: Record<TaskStatus, string> = { TODO: ' ', DONE: 'x', CANCELLED: cancelledSymbol ?? 'x' };
+  private checkbox(status: TaskStatus, cancelledSymbol: string): string {
+    const symbols: Record<TaskStatus, string> = { TODO: ' ', DONE: 'x', CANCELLED: cancelledSymbol };
     return `- [${symbols[status]}] `;
   }
 

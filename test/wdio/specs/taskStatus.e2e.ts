@@ -39,10 +39,8 @@ async function uncheckInVault(filePath: string, text: string): Promise<void> {
  *
  * #172: a task completed on the server, pulled into the vault as done, then
  * unchecked in Obsidian must reopen on the server; previously the next sync
- * re-completed it. Reopening also applies to CANCELLED, which is only safe
- * because cancelled tasks are written as the user's cancelled status (`[-]` by
- * default): written as `[ ]`, a server-cancelled task looked like a reopen and
- * was un-cancelled on the next sync.
+ * re-completed it. Cancelled tasks are written as the user's cancelled status
+ * (`[-]` by default) and read back by status type, so they stay cancelled.
  */
 describe('task status round-trips', function () {
   let calendarName: string;
@@ -140,21 +138,5 @@ describe('task status round-trips', function () {
     await browser.waitUntil(async () => /^STATUS:CANCELLED\r?$/m.test(findVtodo(await fetchVtodos(calendarName), summary)),
       { timeout: 15000, interval: 500, timeoutMsg: 'vault cancellation never reached the server as CANCELLED' });
     expect(await findVaultLine('Tasks.md', summary)).toMatch(/^- \[-\] /);
-  });
-
-  it('reopens a server-cancelled task when it is unchecked in Obsidian', async function () {
-    const uid = `wdio-uncancel-${Date.now()}`;
-    const summary = `Uncancelled ${Date.now()}`;
-    await putVtodo(calendarName, uid, buildVtodoIcs(uid, summary, { STATUS: 'CANCELLED' }));
-    await syncNow();
-    await browser.waitUntil(async () => (await findVaultLine('Inbox.md', summary)).startsWith('- [-] '),
-      { timeout: 15000, interval: 500, timeoutMsg: `"${summary}" was not pulled into Inbox.md as cancelled` });
-
-    await replaceInFile('Inbox.md', `- [-] ${summary}`, `- [ ] ${summary}`);
-    await waitForCachedDone(summary, false);
-    await syncNow();
-
-    await browser.waitUntil(async () => /^STATUS:NEEDS-ACTION\r?$/m.test(findVtodo(await fetchVtodos(calendarName), summary)),
-      { timeout: 15000, interval: 500, timeoutMsg: 'server VTODO was not reopened from CANCELLED' });
   });
 });

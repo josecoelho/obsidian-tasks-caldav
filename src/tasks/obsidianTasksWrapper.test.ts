@@ -934,13 +934,13 @@ More content`;
             await expect(w.getTasksPluginConfig()).resolves.toEqual({ ...defaults, cancelledSymbol: '~' });
         });
 
-        it('reports no cancelled symbol when no CANCELLED status is configured', async () => {
+        it('falls back to the done symbol when no CANCELLED status is configured', async () => {
             const statusSettings = {
                 coreStatuses: [{ symbol: ' ', type: 'TODO' }, { symbol: 'x', type: 'DONE' }],
                 customStatuses: [],
             };
             const w = wrapperWith({ loadData: jest.fn().mockResolvedValue({ statusSettings }) });
-            await expect(w.getTasksPluginConfig()).resolves.toEqual({ ...defaults, cancelledSymbol: null });
+            await expect(w.getTasksPluginConfig()).resolves.toEqual({ ...defaults, cancelledSymbol: 'x' });
         });
 
         it("maps unrecognised taskFormat values to 'emoji'", async () => {

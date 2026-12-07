@@ -80,6 +80,4 @@ export interface ConflictInfo {
 export interface SyncState {
   lastSyncTime: string;
   conflicts: ConflictInfo[];
-  /** Format version of baseline.json. Absent ⇒ saved before versioning (1). */
-  baselineVersion?: number;
 }
