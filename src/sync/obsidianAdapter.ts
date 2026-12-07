@@ -1,10 +1,10 @@
-import { CommonTask, SyncChange } from "./types";
+import { CommonTask, StatusSet, SyncChange } from "./types";
 import {
 	ObsidianTask,
 	TaskWithBody,
 	ObsidianTasksWrapper,
 } from "../tasks/obsidianTasksWrapper";
-import { ObsidianMapper } from "../tasks/obsidianMapper";
+import { LineStyle, ObsidianMapper } from "../tasks/obsidianMapper";
 import { generateTaskId } from "../utils/taskIdGenerator";
 import { stripTagIdentifier } from "../utils/tagIdentifier";
 
@@ -16,6 +16,7 @@ export interface ApplyChangesResult {
 
 export interface ObsidianSyncSettings {
 	syncTag?: string;
+	statusSet?: StatusSet;
 	newTasksDestination: string;
 	newTasksSection?: string;
 	includeObsidianLink?: boolean;
@@ -39,7 +40,7 @@ export class ObsidianAdapter {
 	) {
 		this.wrapper = wrapper;
 		this.settings = settings;
-		this.mapper = mapper ?? new ObsidianMapper();
+		this.mapper = mapper ?? new ObsidianMapper(settings.statusSet);
 	}
 
 	isReady(): boolean {
@@ -110,6 +111,11 @@ export class ObsidianAdapter {
 		return tasks;
 	}
 
+	private async lineStyle(): Promise<LineStyle> {
+		const tasksConfig = await this.wrapper.getTasksPluginConfig();
+		return { ...tasksConfig, syncTag: this.settings.syncTag ?? '' };
+	}
+
 	private buildObsidianUrl(vaultName: string, filePath: string): string {
 		return `obsidian://open?vault=${encodeURIComponent(vaultName)}&file=${encodeURIComponent(filePath)}`;
 	}
@@ -117,21 +123,11 @@ export class ObsidianAdapter {
 	/**
 	 * Rewrite a vault task (its line and note lines) as the given CommonTask.
 	 */
-	private async writeTaskToVault(
-		existingTask: ObsidianTask,
-		task: CommonTask,
-		format: 'emoji' | 'dataview',
-		globalFilter: string,
-	): Promise<void> {
+	private async writeTaskToVault(existingTask: ObsidianTask, task: CommonTask, style: LineStyle): Promise<void> {
 		// startDate (🛫) is local-only and never syncs; carry the
 		// vault's value so a CalDAV rewrite doesn't erase it.
 		const localStart = this.mapper.toCommonTask(existingTask, task.uid).startDate;
-		const markdown = this.mapper.toMarkdown(
-			{ ...task, startDate: localStart },
-			this.settings.syncTag,
-			format,
-			globalFilter,
-		);
+		const markdown = this.mapper.toMarkdown({ ...task, startDate: localStart }, style, existingTask);
 		await this.wrapper.updateTaskInVault(existingTask, markdown);
 	}
 
@@ -149,19 +145,14 @@ export class ObsidianAdapter {
 		}> = [];
 
 		// used by the create and update cases, and by a non-recurring complete; a recurring complete delegates serialisation to obsidian-tasks
-		const { format, globalFilter } = await this.wrapper.getTasksPluginConfig();
+		const style = await this.lineStyle();
 		for (const change of changes) {
 			try {
 				switch (change.type) {
 					case "create": {
 						// change.task.uid is already the stable local task ID,
 						// minted and mapped at discovery by the sync engine.
-						const markdown = this.mapper.toMarkdown(
-							change.task,
-							this.settings.syncTag,
-							format,
-							globalFilter,
-						);
+						const markdown = this.mapper.toMarkdown(change.task, style);
 
 						await this.wrapper.createTask(
 							markdown,
@@ -177,7 +168,7 @@ export class ObsidianAdapter {
 							this.wrapper.findTaskById(change.task.uid);
 						if (!existingTask) continue;
 
-						await this.writeTaskToVault(existingTask, change.task, format, globalFilter);
+						await this.writeTaskToVault(existingTask, change.task, style);
 						break;
 					}
 
@@ -195,7 +186,7 @@ export class ObsidianAdapter {
 						// The toggle is only needed to spawn a recurring task's next
 						// occurrence.
 						if (!existingTask.recurrence) {
-							await this.writeTaskToVault(existingTask, change.task, format, globalFilter);
+							await this.writeTaskToVault(existingTask, change.task, style);
 							break;
 						}
 
@@ -253,7 +244,7 @@ export class ObsidianAdapter {
 	 * same identities instead of minting new IDs and duplicating tasks.
 	 */
 	async writeBackIds(obsidianTasks: CommonTask[]): Promise<void> {
-		const { format, globalFilter } = await this.wrapper.getTasksPluginConfig();
+		const style = await this.lineStyle();
 		for (const task of obsidianTasks) {
 			const original = this.tasksById.get(task.uid);
 			if (!original) continue;
@@ -261,12 +252,7 @@ export class ObsidianAdapter {
 			if (this.wrapper.extractId(original)) continue;
 
 			try {
-				const markdown = this.mapper.toMarkdown(
-					task,
-					this.settings.syncTag,
-					format,
-					globalFilter,
-				);
+				const markdown = this.mapper.toMarkdown(task, style, original);
 				await this.wrapper.updateTaskInVault(original, markdown);
 			} catch (error) {
 				console.error(

@@ -50,6 +50,20 @@ describe('ObsidianMapper', () => {
       expect(mapper.toCommonTask(task, 'id').status).toBe('DONE');
     });
 
+    it('maps an in-progress status by its type', () => {
+      const task = makeTask({ status: { configuration: { symbol: '/', name: 'In Progress', type: 'IN_PROGRESS' } } });
+      expect(mapper.toCommonTask(task, 'id').status).toBe('IN_PROGRESS');
+    });
+
+    it('maps a cancelled status by its type, whatever its symbol', () => {
+      // obsidian-tasks reports cancelled tasks as isDone too.
+      const task = makeTask({
+        isDone: true,
+        status: { configuration: { symbol: '~', name: 'Dropped', type: 'CANCELLED' } },
+      });
+      expect(mapper.toCommonTask(task, 'id').status).toBe('CANCELLED');
+    });
+
     it('should map priorities', () => {
       expect(mapper.toCommonTask(makeTask({ priority: '0' }), 'id').priority).toBe('highest');
       expect(mapper.toCommonTask(makeTask({ priority: '1' }), 'id').priority).toBe('high');
@@ -153,14 +167,53 @@ describe('ObsidianMapper', () => {
     };
 
     it('should create markdown with TODO status', () => {
-      expect(mapper.toMarkdown(baseTask, 'sync'))
+      expect(mapper.toMarkdown(baseTask, { syncTag: 'sync' }))
         .toBe('- [ ] Test task 🆔 test-id #sync');
     });
 
     it('should create markdown with DONE status', () => {
       const task = { ...baseTask, status: 'DONE' as const };
-      expect(mapper.toMarkdown(task, 'sync'))
+      expect(mapper.toMarkdown(task, { syncTag: 'sync' }))
         .toBe('- [x] Test task 🆔 test-id #sync');
+    });
+
+    it("writes CANCELLED with obsidian-tasks' default cancelled symbol", () => {
+      const task = { ...baseTask, status: 'CANCELLED' as const };
+      expect(mapper.toMarkdown(task, { syncTag: 'sync' }))
+        .toBe('- [-] Test task 🆔 test-id #sync');
+    });
+
+    describe('status symbols', () => {
+      const symbols = { TODO: ' ', IN_PROGRESS: '>', DONE: 'X', CANCELLED: '~' };
+      const withSymbol = (symbol: string, type: string, isDone: boolean) =>
+        makeTask({ isDone, status: { configuration: { symbol, name: type, type } } });
+
+      it.each([
+        ['IN_PROGRESS', '- [>] '],
+        ['DONE', '- [X] '],
+        ['CANCELLED', '- [~] '],
+      ] as const)('writes %s with the configured symbol', (status, prefix) => {
+        expect(mapper.toMarkdown({ ...baseTask, status }, { syncTag: 'sync', format: 'emoji', statusSymbols: symbols }))
+          .toBe(`${prefix}Test task 🆔 test-id #sync`);
+      });
+
+      it('keeps the existing symbol while the status is unchanged', () => {
+        const onHold = withSymbol('h', 'ON_HOLD', false);
+        expect(mapper.toMarkdown(baseTask, { syncTag: 'sync', format: 'emoji', statusSymbols: symbols }, onHold))
+          .toBe('- [h] Test task 🆔 test-id #sync');
+      });
+
+      it('keeps a custom done symbol on a done task', () => {
+        const customDone = withSymbol('v', 'DONE', true);
+        expect(mapper.toMarkdown({ ...baseTask, status: 'DONE' }, { syncTag: 'sync', format: 'emoji', statusSymbols: symbols }, customDone))
+          .toBe('- [v] Test task 🆔 test-id #sync');
+      });
+
+      it('uses the configured symbol when the status changed', () => {
+        const inProgress = withSymbol('/', 'IN_PROGRESS', false);
+        expect(mapper.toMarkdown({ ...baseTask, status: 'DONE' }, { syncTag: 'sync', format: 'emoji', statusSymbols: symbols }, inProgress))
+          .toBe('- [X] Test task 🆔 test-id #sync');
+      });
     });
 
     it('should include all dates in correct order', () => {
@@ -169,7 +222,7 @@ describe('ObsidianMapper', () => {
         dueDate: '2025-01-15', startDate: '2025-01-08',
         scheduledDate: '2025-01-10', completedDate: '2025-01-12',
       };
-      const md = mapper.toMarkdown(task, 'sync');
+      const md = mapper.toMarkdown(task, { syncTag: 'sync' });
       expect(md).toContain('🛫 2025-01-08');
       expect(md).toContain('⏳ 2025-01-10');
       expect(md).toContain('📅 2025-01-15');
@@ -178,64 +231,92 @@ describe('ObsidianMapper', () => {
       expect(md.indexOf('⏳')).toBeLessThan(md.indexOf('📅'));
     });
 
+    it('emits the priority signifier for every prioritized level', () => {
+      const signifiers: Array<[CommonTask['priority'], string]> = [
+        ['highest', '\u{1F53A}'],
+        ['high', '\u23EB'],
+        ['medium', '\u{1F53C}'],
+        ['low', '\u{1F53D}'],
+        ['lowest', '\u23EC'],
+      ];
+      for (const [priority, signifier] of signifiers) {
+        expect(mapper.toMarkdown({ ...baseTask, priority }, { syncTag: 'sync' }))
+          .toBe(`- [ ] Test task ${signifier} \u{1F194} test-id #sync`);
+      }
+    });
+
+    it('emits no signifier for priority none', () => {
+      expect(mapper.toMarkdown({ ...baseTask, priority: 'none' }, { syncTag: 'sync' }))
+        .toBe('- [ ] Test task \u{1F194} test-id #sync');
+    });
+
+    it('places the priority signifier after tags and before the dates', () => {
+      const task: CommonTask = {
+        ...baseTask, priority: 'high', tags: ['shopping'], dueDate: '2025-01-15',
+      };
+      const md = mapper.toMarkdown(task, { syncTag: 'sync' });
+      expect(md.indexOf('#shopping')).toBeLessThan(md.indexOf('\u23EB'));
+      expect(md.indexOf('\u23EB')).toBeLessThan(md.indexOf('\u{1F4C5}'));
+    });
+
     it('should work without sync tag', () => {
-      const md = mapper.toMarkdown(baseTask, '');
+      const md = mapper.toMarkdown(baseTask, { syncTag: '' });
       expect(md).toBe('- [ ] Test task 🆔 test-id');
       expect(md).not.toContain('#');
     });
 
     it('should add # prefix to tag if missing', () => {
-      expect(mapper.toMarkdown(baseTask, 'sync')).toContain('#sync');
-      expect(mapper.toMarkdown(baseTask, '#sync')).toContain('#sync');
+      expect(mapper.toMarkdown(baseTask, { syncTag: 'sync' })).toContain('#sync');
+      expect(mapper.toMarkdown(baseTask, { syncTag: '#sync' })).toContain('#sync');
     });
 
     it('should include recurrence rule as human-readable text', () => {
       const task = { ...baseTask, recurrenceRule: 'FREQ=DAILY', dueDate: '2026-02-15' };
-      const md = mapper.toMarkdown(task, 'sync');
+      const md = mapper.toMarkdown(task, { syncTag: 'sync' });
       expect(md).toContain('🔁 every day');
       expect(md).not.toContain('FREQ=DAILY');
     });
 
     it('should place recurrence before ID and tag', () => {
       const task = { ...baseTask, recurrenceRule: 'FREQ=DAILY', dueDate: '2026-02-15' };
-      const md = mapper.toMarkdown(task, 'sync');
+      const md = mapper.toMarkdown(task, { syncTag: 'sync' });
       expect(md.indexOf('🔁')).toBeLessThan(md.indexOf('🆔'));
       expect(md.indexOf('🆔')).toBeLessThan(md.indexOf('#sync'));
     });
 
     it('should skip recurrence for unparseable RRULE', () => {
       const task = { ...baseTask, recurrenceRule: 'INVALID_RRULE' };
-      expect(mapper.toMarkdown(task, 'sync')).not.toContain('🔁');
+      expect(mapper.toMarkdown(task, { syncTag: 'sync' })).not.toContain('🔁');
     });
 
     it('should append body as indented bullets', () => {
       const task = { ...baseTask, uid: 'id', title: 'Task with body', body: 'First note\nSecond note' };
-      expect(mapper.toMarkdown(task, 'sync'))
+      expect(mapper.toMarkdown(task, { syncTag: 'sync' }))
         .toBe('- [ ] Task with body 🆔 id #sync\n    - First note\n    - Second note');
     });
 
     it('should not append body lines when body is empty', () => {
-      const md = mapper.toMarkdown(baseTask, 'sync');
+      const md = mapper.toMarkdown(baseTask, { syncTag: 'sync' });
       expect(md).not.toContain('\n');
     });
 
     it('should include non-sync tags in markdown output', () => {
       const task = { ...baseTask, tags: ['sync', 'shopping', 'errands'] };
-      const md = mapper.toMarkdown(task, 'sync');
+      const md = mapper.toMarkdown(task, { syncTag: 'sync' });
       expect(md).toContain('#shopping');
       expect(md).toContain('#errands');
     });
 
     it('should not duplicate the sync tag', () => {
       const task = { ...baseTask, tags: ['sync', 'shopping'] };
-      const md = mapper.toMarkdown(task, 'sync');
+      const md = mapper.toMarkdown(task, { syncTag: 'sync' });
       const syncCount = (md.match(/#sync/g) || []).length;
       expect(syncCount).toBe(1);
     });
 
     it('should place non-sync tags before date emojis', () => {
       const task = { ...baseTask, tags: ['sync', 'shopping'], dueDate: '2025-01-15' };
-      const md = mapper.toMarkdown(task, 'sync');
+      const md = mapper.toMarkdown(task, { syncTag: 'sync' });
       expect(md.indexOf('#shopping')).toBeLessThan(md.indexOf('📅'));
     });
   });
@@ -248,18 +329,36 @@ describe('ObsidianMapper', () => {
     };
 
     it('serializes a TODO with id', () => {
-      expect(mapper.toMarkdown(baseTask, 'sync', 'dataview'))
+      expect(mapper.toMarkdown(baseTask, { syncTag: 'sync', format: 'dataview' }))
         .toBe('- [ ] Test task [id:: test-id] #sync');
     });
 
     it('serializes a DONE task', () => {
       const task = { ...baseTask, status: 'DONE' as const };
-      expect(mapper.toMarkdown(task, 'sync', 'dataview'))
+      expect(mapper.toMarkdown(task, { syncTag: 'sync', format: 'dataview' }))
         .toBe('- [x] Test task [id:: test-id] #sync');
     });
 
+    it('serializes a CANCELLED task with the configured cancelled symbol', () => {
+      const task = { ...baseTask, status: 'CANCELLED' as const };
+      expect(mapper.toMarkdown(task, { syncTag: 'sync', format: 'dataview', statusSymbols: { TODO: ' ', IN_PROGRESS: '/', DONE: 'x', CANCELLED: '~' } }))
+        .toBe('- [~] Test task [id:: test-id] #sync');
+    });
+
+    it('emits the priority field for every prioritized level', () => {
+      for (const priority of ['highest', 'high', 'medium', 'low', 'lowest'] as const) {
+        expect(mapper.toMarkdown({ ...baseTask, priority }, { syncTag: 'sync', format: 'dataview' }))
+          .toBe(`- [ ] Test task [priority:: ${priority}] [id:: test-id] #sync`);
+      }
+    });
+
+    it('emits no priority field for priority none', () => {
+      expect(mapper.toMarkdown({ ...baseTask, priority: 'none' }, { syncTag: 'sync', format: 'dataview' }))
+        .toBe('- [ ] Test task [id:: test-id] #sync');
+    });
+
     it('works without a sync tag', () => {
-      expect(mapper.toMarkdown(baseTask, '', 'dataview'))
+      expect(mapper.toMarkdown(baseTask, { syncTag: '', format: 'dataview' }))
         .toBe('- [ ] Test task [id:: test-id]');
     });
 
@@ -269,7 +368,7 @@ describe('ObsidianMapper', () => {
         dueDate: '2025-01-15', startDate: '2025-01-08',
         scheduledDate: '2025-01-10', completedDate: '2025-01-12',
       };
-      const md = mapper.toMarkdown(task, 'sync', 'dataview');
+      const md = mapper.toMarkdown(task, { syncTag: 'sync', format: 'dataview' });
       expect(md).toContain('[start:: 2025-01-08]');
       expect(md).toContain('[scheduled:: 2025-01-10]');
       expect(md).toContain('[due:: 2025-01-15]');
@@ -281,14 +380,14 @@ describe('ObsidianMapper', () => {
 
     it('emits recurrence as repeat with human-readable text', () => {
       const task = { ...baseTask, recurrenceRule: 'FREQ=DAILY', dueDate: '2026-02-15' };
-      const md = mapper.toMarkdown(task, 'sync', 'dataview');
+      const md = mapper.toMarkdown(task, { syncTag: 'sync', format: 'dataview' });
       expect(md).toContain('[repeat:: every day]');
       expect(md).not.toContain('FREQ=DAILY');
     });
 
     it('places non-sync tags before dataview fields and sync tag last', () => {
       const task = { ...baseTask, tags: ['sync', 'shopping'], dueDate: '2025-01-15' };
-      const md = mapper.toMarkdown(task, 'sync', 'dataview');
+      const md = mapper.toMarkdown(task, { syncTag: 'sync', format: 'dataview' });
       expect(md.indexOf('#shopping')).toBeLessThan(md.indexOf('[due::'));
       expect(md.indexOf('[id:: test-id]')).toBeLessThan(md.indexOf('#sync'));
       expect((md.match(/#sync/g) || []).length).toBe(1);
@@ -296,12 +395,12 @@ describe('ObsidianMapper', () => {
 
     it('appends body as indented bullets', () => {
       const task = { ...baseTask, uid: 'id', title: 'Task with body', body: 'First note\nSecond note' };
-      expect(mapper.toMarkdown(task, 'sync', 'dataview'))
+      expect(mapper.toMarkdown(task, { syncTag: 'sync', format: 'dataview' }))
         .toBe('- [ ] Task with body [id:: id] #sync\n    - First note\n    - Second note');
     });
 
     it('defaults to emoji when no format argument is given', () => {
-      expect(mapper.toMarkdown(baseTask, 'sync'))
+      expect(mapper.toMarkdown(baseTask, { syncTag: 'sync' }))
         .toBe('- [ ] Test task 🆔 test-id #sync');
     });
   });
@@ -314,51 +413,51 @@ describe('ObsidianMapper', () => {
     };
 
     it('appends the global filter tag in emoji output', () => {
-      const md = mapper.toMarkdown(baseTask, 'sync', 'emoji', 'task');
+      const md = mapper.toMarkdown(baseTask, { syncTag: 'sync', format: 'emoji', globalFilter: 'task' });
       expect(md).toBe('- [ ] Test task 🆔 test-id #task #sync');
     });
 
     it('appends the global filter tag in dataview output', () => {
-      const md = mapper.toMarkdown(baseTask, 'sync', 'dataview', 'task');
+      const md = mapper.toMarkdown(baseTask, { syncTag: 'sync', format: 'dataview', globalFilter: 'task' });
       expect(md).toBe('- [ ] Test task [id:: test-id] #task #sync');
     });
 
     it('accepts a global filter that already has a # prefix', () => {
-      const md = mapper.toMarkdown(baseTask, 'sync', 'emoji', '#task');
+      const md = mapper.toMarkdown(baseTask, { syncTag: 'sync', format: 'emoji', globalFilter: '#task' });
       expect(md).toBe('- [ ] Test task 🆔 test-id #task #sync');
     });
 
     it('omits the global filter when empty', () => {
-      const md = mapper.toMarkdown(baseTask, 'sync', 'emoji', '');
+      const md = mapper.toMarkdown(baseTask, { syncTag: 'sync', format: 'emoji', globalFilter: '' });
       expect(md).toBe('- [ ] Test task 🆔 test-id #sync');
     });
 
     it('appends the global filter when there is no sync tag', () => {
-      const md = mapper.toMarkdown(baseTask, '', 'emoji', 'task');
+      const md = mapper.toMarkdown(baseTask, { syncTag: '', format: 'emoji', globalFilter: 'task' });
       expect(md).toBe('- [ ] Test task 🆔 test-id #task');
     });
 
     it('does not duplicate the global filter when it equals the sync tag', () => {
-      const md = mapper.toMarkdown(baseTask, 'task', 'emoji', '#task');
+      const md = mapper.toMarkdown(baseTask, { syncTag: 'task', format: 'emoji', globalFilter: '#task' });
       expect((md.match(/#task/g) || []).length).toBe(1);
     });
 
     it('does not duplicate the global filter when present in task tags', () => {
       const task = { ...baseTask, tags: ['task', 'shopping'] };
-      const md = mapper.toMarkdown(task, 'sync', 'emoji', '#task');
+      const md = mapper.toMarkdown(task, { syncTag: 'sync', format: 'emoji', globalFilter: '#task' });
       expect((md.match(/#task/g) || []).length).toBe(1);
       expect(md).toContain('#shopping');
     });
 
     it('dedupes case-insensitively when task tags differ in case', () => {
       const task = { ...baseTask, tags: ['Task', 'shopping'] };
-      const md = mapper.toMarkdown(task, 'sync', 'emoji', '#task');
+      const md = mapper.toMarkdown(task, { syncTag: 'sync', format: 'emoji', globalFilter: '#task' });
       expect((md.match(/#[Tt]ask/g) || []).length).toBe(1);
       expect(md).toContain('#shopping');
     });
 
     it('dedupes case-insensitively when global filter equals sync tag', () => {
-      const md = mapper.toMarkdown(baseTask, 'Task', 'emoji', '#task');
+      const md = mapper.toMarkdown(baseTask, { syncTag: 'Task', format: 'emoji', globalFilter: '#task' });
       expect((md.match(/#[Tt]ask/g) || []).length).toBe(1);
     });
   });
@@ -391,7 +490,7 @@ describe('ObsidianMapper', () => {
       for (let cycle = 0; cycle < 2; cycle++) {
         const common = mapper.toCommonTask(task, 'id-1');
         expect(common.title).toBe('Java study');
-        const md = mapper.toMarkdown(common, '#sync');
+        const md = mapper.toMarkdown(common, { syncTag: '#sync' });
         expect(countOccurrences(md, '#프로그램/자바')).toBe(1);
         task = reparse(md);
       }
@@ -406,10 +505,36 @@ describe('ObsidianMapper', () => {
       for (let cycle = 0; cycle < 2; cycle++) {
         const common = mapper.toCommonTask(task, 'id-1');
         expect(common.title).toBe('Clean up');
-        const md = mapper.toMarkdown(common, '#sync');
+        const md = mapper.toMarkdown(common, { syncTag: '#sync' });
         expect(countOccurrences(md, '#house')).toBe(1);
         task = reparse(md);
       }
+    });
+  });
+
+
+  describe("in a calendar that syncs only open and done", () => {
+    const openDone = new ObsidianMapper('open-done');
+    const withType = (symbol: string, type: string, isDone: boolean) =>
+      makeTask({ isDone, status: { configuration: { symbol, name: type, type } } });
+
+    it.each([
+      ['/', 'IN_PROGRESS', false, 'TODO'],
+      ['-', 'CANCELLED', true, 'DONE'],
+    ] as const)('reads [%s] (%s) as %s', (symbol, type, isDone, expected) => {
+      expect(openDone.toCommonTask(withType(symbol, type, isDone), 'id').status).toBe(expected);
+    });
+
+    it('keeps [/] and [-] on a rewrite', () => {
+      const baseTask = {
+        uid: 'test-id', title: 'Test task', status: 'TODO' as const,
+        dueDate: null, startDate: null, scheduledDate: null, completedDate: null,
+        priority: 'none' as const, tags: [], recurrenceRule: '', body: '',
+      };
+      expect(openDone.toMarkdown(baseTask, { syncTag: 'sync', format: 'emoji' }, withType('/', 'IN_PROGRESS', false)))
+        .toMatch(/^- \[\/\] /);
+      expect(openDone.toMarkdown({ ...baseTask, status: 'DONE' }, { syncTag: 'sync', format: 'emoji' }, withType('-', 'CANCELLED', true)))
+        .toMatch(/^- \[-\] /);
     });
   });
 
