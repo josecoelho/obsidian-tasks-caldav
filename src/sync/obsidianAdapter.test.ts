@@ -372,7 +372,7 @@ describe('ObsidianAdapter', () => {
       dueDate: null, startDate: null, scheduledDate: null, completedDate: null,
       priority: 'none', tags: [], recurrenceRule: '', body: '',
     };
-    const config = { format: 'emoji', globalFilter: '', cancelledSymbol: '~' };
+    const config = { format: 'emoji', globalFilter: '', statusSymbols: { TODO: ' ', DONE: 'x', CANCELLED: '~' } };
 
     it('creates a server-cancelled task with the configured symbol', async () => {
       const createTask = jest.fn().mockResolvedValue(undefined);
@@ -400,6 +400,25 @@ describe('ObsidianAdapter', () => {
       await adapter.applyChanges([{ type: 'update', task: cancelledTask }]);
 
       expect(updateTaskInVault).toHaveBeenCalledWith(expect.anything(), expect.stringMatching(/^- \[~\] Dropped task/));
+    });
+
+    it("keeps an in-progress task's symbol when the server updates it", async () => {
+      const updateTaskInVault = jest.fn().mockResolvedValue(undefined);
+      const inProgress = makeTask({
+        id: 'task-001',
+        status: { configuration: { symbol: '/', name: 'In Progress', type: 'IN_PROGRESS' } },
+      });
+      const wrapper = {
+        ...dummyWrapper,
+        findTaskById: jest.fn().mockReturnValue(inProgress),
+        updateTaskInVault,
+        getTasksPluginConfig: jest.fn().mockResolvedValue(config),
+      } as unknown as ObsidianTasksWrapper;
+      const adapter = new ObsidianAdapter(wrapper, { syncTag: 'sync', newTasksDestination: 'Inbox.md' });
+
+      await adapter.applyChanges([{ type: 'update', task: { ...cancelledTask, status: 'TODO', title: 'Renamed' } }]);
+
+      expect(updateTaskInVault).toHaveBeenCalledWith(inProgress, expect.stringMatching(/^- \[\/\] Renamed/));
     });
 
     it('keeps a vault-cancelled task cancelled when writing back its id', async () => {

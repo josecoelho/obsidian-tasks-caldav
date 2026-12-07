@@ -178,10 +178,36 @@ describe('ObsidianMapper', () => {
         .toBe('- [-] Test task 🆔 test-id #sync');
     });
 
-    it('writes CANCELLED with the configured cancelled symbol', () => {
-      const task = { ...baseTask, status: 'CANCELLED' as const };
-      expect(mapper.toMarkdown(task, 'sync', 'emoji', undefined, '~'))
-        .toBe('- [~] Test task 🆔 test-id #sync');
+    describe('status symbols', () => {
+      const symbols = { TODO: ' ', DONE: 'X', CANCELLED: '~' };
+      const withSymbol = (symbol: string, type: string, isDone: boolean) =>
+        makeTask({ isDone, status: { configuration: { symbol, name: type, type } } });
+
+      it.each([
+        ['DONE', '- [X] '],
+        ['CANCELLED', '- [~] '],
+      ] as const)('writes %s with the configured symbol', (status, prefix) => {
+        expect(mapper.toMarkdown({ ...baseTask, status }, 'sync', 'emoji', undefined, symbols))
+          .toBe(`${prefix}Test task 🆔 test-id #sync`);
+      });
+
+      it('keeps the existing symbol while the status is unchanged', () => {
+        const inProgress = withSymbol('/', 'IN_PROGRESS', false);
+        expect(mapper.toMarkdown(baseTask, 'sync', 'emoji', undefined, symbols, inProgress))
+          .toBe('- [/] Test task 🆔 test-id #sync');
+      });
+
+      it('keeps a custom done symbol on a done task', () => {
+        const customDone = withSymbol('v', 'DONE', true);
+        expect(mapper.toMarkdown({ ...baseTask, status: 'DONE' }, 'sync', 'emoji', undefined, symbols, customDone))
+          .toBe('- [v] Test task 🆔 test-id #sync');
+      });
+
+      it('uses the configured symbol when the status changed', () => {
+        const inProgress = withSymbol('/', 'IN_PROGRESS', false);
+        expect(mapper.toMarkdown({ ...baseTask, status: 'DONE' }, 'sync', 'emoji', undefined, symbols, inProgress))
+          .toBe('- [X] Test task 🆔 test-id #sync');
+      });
     });
 
     it('should include all dates in correct order', () => {
@@ -309,7 +335,7 @@ describe('ObsidianMapper', () => {
 
     it('serializes a CANCELLED task with the configured cancelled symbol', () => {
       const task = { ...baseTask, status: 'CANCELLED' as const };
-      expect(mapper.toMarkdown(task, 'sync', 'dataview', undefined, '~'))
+      expect(mapper.toMarkdown(task, 'sync', 'dataview', undefined, { TODO: ' ', DONE: 'x', CANCELLED: '~' }))
         .toBe('- [~] Test task [id:: test-id] #sync');
     });
 

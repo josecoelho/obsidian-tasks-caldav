@@ -1,6 +1,7 @@
 import { RRule } from 'rrule';
 import { CommonTask, TaskStatus, TaskPriority } from '../sync/types';
 import { ObsidianTask } from './obsidianTasksWrapper';
+import { DEFAULT_STATUS_SYMBOLS, StatusSymbols } from './statusSymbols';
 import { stripInlineTags } from '../utils/inlineTags';
 
 /**
@@ -60,17 +61,25 @@ export class ObsidianMapper {
     syncTag?: string,
     format: 'emoji' | 'dataview' = 'emoji',
     globalFilter?: string,
-    cancelledSymbol = '-',
+    statusSymbols: StatusSymbols = DEFAULT_STATUS_SYMBOLS,
+    existing?: ObsidianTask,
   ): string {
-    const checkbox = this.checkbox(task.status, cancelledSymbol);
+    const checkbox = this.checkbox(task.status, statusSymbols, existing);
     return format === 'dataview'
       ? this.toDataviewMarkdown(task, checkbox, syncTag, globalFilter)
       : this.toEmojiMarkdown(task, checkbox, syncTag, globalFilter);
   }
 
-  private checkbox(status: TaskStatus, cancelledSymbol: string): string {
-    const symbols: Record<TaskStatus, string> = { TODO: ' ', DONE: 'x', CANCELLED: cancelledSymbol };
-    return `- [${symbols[status]}] `;
+  /**
+   * An existing line keeps its own symbol while its status is unchanged, so
+   * statuses we sync as another (in progress as TODO) and custom symbols survive
+   * a rewrite; otherwise the user's configured symbol for the new status.
+   */
+  private checkbox(status: TaskStatus, statusSymbols: StatusSymbols, existing?: ObsidianTask): string {
+    const symbol = existing && this.mapStatus(existing) === status
+      ? existing.status.configuration.symbol
+      : statusSymbols[status];
+    return `- [${symbol}] `;
   }
 
   private toEmojiMarkdown(task: CommonTask, checkbox: string, syncTag?: string, globalFilter?: string): string {

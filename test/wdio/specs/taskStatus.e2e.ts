@@ -1,7 +1,7 @@
 import { browser } from '@wdio/globals';
 import { createIsolatedCalendar } from '../../helpers/radicaleSetup';
 import { useCalendarUrl, waitForTaskInCache, syncNow } from '../helpers/pluginConfig';
-import { fetchVtodos, findVtodo } from '../helpers/calendarQuery';
+import { fetchVtodos, findVtodo, uidForSummary } from '../helpers/calendarQuery';
 import { buildVtodoIcs, putVtodo } from '../helpers/serverVtodo';
 import { findVaultLine, readVaultFile, replaceInFile, setFileContent } from '../helpers/vaultEdit';
 
@@ -138,5 +138,22 @@ describe('task status round-trips', function () {
     await browser.waitUntil(async () => /^STATUS:CANCELLED\r?$/m.test(findVtodo(await fetchVtodos(calendarName), summary)),
       { timeout: 15000, interval: 500, timeoutMsg: 'vault cancellation never reached the server as CANCELLED' });
     expect(await findVaultLine('Tasks.md', summary)).toMatch(/^- \[-\] /);
+  });
+
+  it('keeps an in-progress task in progress when the server renames it', async function () {
+    const summary = `In progress ${Date.now()}`;
+    const renamed = `${summary} renamed`;
+    await setFileContent('Tasks.md', `# Tasks\n- [/] ${summary} #sync\n`);
+    await waitForTaskInCache(summary);
+    await syncNow();
+    const uid = uidForSummary(await fetchVtodos(calendarName), summary);
+
+    await putVtodo(calendarName, uid, buildVtodoIcs(uid, renamed));
+    await syncNow();
+
+    await browser.waitUntil(async () => (await findVaultLine('Tasks.md', renamed)) !== '',
+      { timeout: 15000, interval: 500, timeoutMsg: 'server rename never reached the vault' });
+    expect(await findVaultLine('Tasks.md', renamed)).toMatch(/^- \[\/\] /);
+    expect(await cachedStatusType(renamed)).toBe('IN_PROGRESS');
   });
 });

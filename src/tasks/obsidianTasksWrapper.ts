@@ -1,4 +1,6 @@
 import { App, TFile } from 'obsidian';
+import type { TaskStatus } from '../sync/types';
+import { DEFAULT_STATUS_SYMBOLS, StatusSymbols } from './statusSymbols';
 
 /**
  * Represents a task from obsidian-tasks plugin
@@ -36,15 +38,11 @@ export interface ObsidianTask {
     toString?(): string;
 }
 
-/** obsidian-tasks' default symbol for its built-in Cancelled status. */
-const DEFAULT_CANCELLED_SYMBOL = '-';
-const DONE_SYMBOL = 'x';
-
 /** The obsidian-tasks persisted settings our writes must follow. */
 export interface TasksPluginConfig {
     format: 'emoji' | 'dataview';
     globalFilter: string;
-    cancelledSymbol: string;
+    statusSymbols: StatusSymbols;
 }
 
 /** The slice of obsidian-tasks' persisted `statusSettings` we read. */
@@ -471,14 +469,14 @@ export class ObsidianTasksWrapper {
      *   - `globalFilter`: when set, obsidian-tasks only parses lines
      *     containing this tag and strips it from `task.tags`, so we re-add
      *     it on writeback to keep them recognised. '' when unset.
-     *   - `cancelledSymbol`: the checkbox symbol of the user's first status
-     *     of type CANCELLED (see `findCancelledSymbol`).
+     *   - `statusSymbols`: the checkbox symbol of the user's first status of
+     *     each type (see `findStatusSymbols`).
      *
      * Missing plugin, missing method, or any read error returns the safe
-     * defaults (`{ format: 'emoji', globalFilter: '', cancelledSymbol: '-' }`).
+     * defaults (emoji, no global filter, DEFAULT_STATUS_SYMBOLS).
      */
     async getTasksPluginConfig(): Promise<TasksPluginConfig> {
-        const defaults: TasksPluginConfig = { format: 'emoji', globalFilter: '', cancelledSymbol: DEFAULT_CANCELLED_SYMBOL };
+        const defaults: TasksPluginConfig = { format: 'emoji', globalFilter: '', statusSymbols: DEFAULT_STATUS_SYMBOLS };
         const appWithPlugins = this.app as App & {
             plugins: { plugins: Record<string, { loadData?: () => Promise<unknown> }> };
         };
@@ -495,7 +493,7 @@ export class ObsidianTasksWrapper {
             return {
                 format: data?.taskFormat === 'dataview' ? 'dataview' : 'emoji',
                 globalFilter: typeof data?.globalFilter === 'string' ? data.globalFilter : '',
-                cancelledSymbol: this.findCancelledSymbol(data?.statusSettings),
+                statusSymbols: this.findStatusSymbols(data?.statusSettings),
             };
         } catch {
             return defaults;
@@ -503,16 +501,22 @@ export class ObsidianTasksWrapper {
     }
 
     /**
-     * obsidian-tasks lets users remap status symbols, so a cancelled task is
-     * identified by status type, not by `-`. Without saved status settings
-     * obsidian-tasks uses its defaults, where Cancelled is `-`. When the user
-     * has no CANCELLED status at all, a cancelled task is written as done:
-     * the closest state their configuration can express.
+     * obsidian-tasks lets users remap status symbols, so each status is written
+     * with the user's first symbol of that type. Without saved status settings
+     * obsidian-tasks uses its defaults. When the user has no CANCELLED status,
+     * a cancelled task is written as done: the closest state their
+     * configuration can express.
      */
-    private findCancelledSymbol(statusSettings: TasksStatusSettings | undefined): string {
-        if (!statusSettings) return DEFAULT_CANCELLED_SYMBOL;
+    private findStatusSymbols(statusSettings: TasksStatusSettings | undefined): StatusSymbols {
+        if (!statusSettings) return DEFAULT_STATUS_SYMBOLS;
         const statuses = [...(statusSettings.coreStatuses ?? []), ...(statusSettings.customStatuses ?? [])];
-        return statuses.find(status => status.type === 'CANCELLED')?.symbol ?? DONE_SYMBOL;
+        const firstOfType = (type: TaskStatus) => statuses.find(status => status.type === type)?.symbol;
+        const done = firstOfType('DONE') ?? DEFAULT_STATUS_SYMBOLS.DONE;
+        return {
+            TODO: firstOfType('TODO') ?? DEFAULT_STATUS_SYMBOLS.TODO,
+            DONE: done,
+            CANCELLED: firstOfType('CANCELLED') ?? done,
+        };
     }
 
 }
