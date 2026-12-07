@@ -265,11 +265,11 @@ export default class CalDAVSyncPlugin extends Plugin {
 
 	private syncProgress(progress?: SyncProgress): void {
 		this.statusBar.empty();
-		this.statusBar.createSpan({ text: 'CalDAV:' });
 		if (!progress) {
-			this.statusBar.createSpan({ text: ' syncing…' });
+			this.statusBar.createSpan({ text: 'CalDAV: syncing…' });
 			return;
 		}
+		this.statusBar.createSpan({ text: 'CalDAV:' });
 		this.renderDirection('←', progress.pullDone, progress.pullTotal);
 		this.renderDirection('→', progress.pushDone, progress.pushTotal);
 	}
