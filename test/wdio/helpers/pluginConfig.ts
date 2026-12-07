@@ -1,5 +1,6 @@
 import { browser } from '@wdio/globals';
 import { RADICALE } from '../../helpers/radicaleSetup';
+import type { CalendarMapping } from '../../../src/types';
 
 /** Radicale collection URL for an isolated calendar name. */
 export function calendarUrlFor(calendarName: string): string {
@@ -37,7 +38,10 @@ export async function useCalendar(calendarName: string): Promise<void> {
  * collection URL, with empty serverUrl/calendarName. This exercises the
  * URL-pinned path — `connect()` skips discovery and talks to the URL directly.
  */
-export async function useCalendarUrl(calendarName: string): Promise<void> {
+export async function useCalendarUrl(
+  calendarName: string,
+  overrides: Partial<CalendarMapping> = {},
+): Promise<void> {
   await browser.executeObsidian(async ({ app }, args) => {
     const plugin = (app as any).plugins.plugins['tasks-caldav-sync'];
     plugin.settings.calendars = [{
@@ -48,12 +52,14 @@ export async function useCalendarUrl(calendarName: string): Promise<void> {
       username: args.username,
       password: args.password,
       calendarUrl: args.calendarUrl,
+      ...args.overrides,
     }];
     await plugin.saveSettings();
   }, {
     calendarUrl: calendarUrlFor(calendarName),
     username: RADICALE.username,
     password: RADICALE.password,
+    overrides,
   });
 }
 
