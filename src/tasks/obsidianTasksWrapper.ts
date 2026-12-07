@@ -36,6 +36,23 @@ export interface ObsidianTask {
     toString?(): string;
 }
 
+/** obsidian-tasks' default symbol for its built-in Cancelled status. */
+const DEFAULT_CANCELLED_SYMBOL = '-';
+const DONE_SYMBOL = 'x';
+
+/** The obsidian-tasks persisted settings our writes must follow. */
+export interface TasksPluginConfig {
+    format: 'emoji' | 'dataview';
+    globalFilter: string;
+    cancelledSymbol: string;
+}
+
+/** The slice of obsidian-tasks' persisted `statusSettings` we read. */
+interface TasksStatusSettings {
+    coreStatuses?: Array<{ symbol: string; type: string }>;
+    customStatuses?: Array<{ symbol: string; type: string }>;
+}
+
 export interface TaskWithBody {
     task: ObsidianTask;
     body: string;
@@ -454,12 +471,14 @@ export class ObsidianTasksWrapper {
      *   - `globalFilter`: when set, obsidian-tasks only parses lines
      *     containing this tag and strips it from `task.tags`, so we re-add
      *     it on writeback to keep them recognised. '' when unset.
+     *   - `cancelledSymbol`: the checkbox symbol of the user's first status
+     *     of type CANCELLED (see `findCancelledSymbol`).
      *
      * Missing plugin, missing method, or any read error returns the safe
-     * defaults (`{ format: 'emoji', globalFilter: '' }`).
+     * defaults (`{ format: 'emoji', globalFilter: '', cancelledSymbol: '-' }`).
      */
-    async getTasksPluginConfig(): Promise<{ format: 'emoji' | 'dataview'; globalFilter: string }> {
-        const defaults = { format: 'emoji' as const, globalFilter: '' };
+    async getTasksPluginConfig(): Promise<TasksPluginConfig> {
+        const defaults: TasksPluginConfig = { format: 'emoji', globalFilter: '', cancelledSymbol: DEFAULT_CANCELLED_SYMBOL };
         const appWithPlugins = this.app as App & {
             plugins: { plugins: Record<string, { loadData?: () => Promise<unknown> }> };
         };
@@ -468,14 +487,32 @@ export class ObsidianTasksWrapper {
             return defaults;
         }
         try {
-            const data = (await tasksPlugin.loadData()) as { taskFormat?: unknown; globalFilter?: unknown } | null;
+            const data = (await tasksPlugin.loadData()) as {
+                taskFormat?: unknown;
+                globalFilter?: unknown;
+                statusSettings?: TasksStatusSettings;
+            } | null;
             return {
                 format: data?.taskFormat === 'dataview' ? 'dataview' : 'emoji',
                 globalFilter: typeof data?.globalFilter === 'string' ? data.globalFilter : '',
+                cancelledSymbol: this.findCancelledSymbol(data?.statusSettings),
             };
         } catch {
             return defaults;
         }
+    }
+
+    /**
+     * obsidian-tasks lets users remap status symbols, so a cancelled task is
+     * identified by status type, not by `-`. Without saved status settings
+     * obsidian-tasks uses its defaults, where Cancelled is `-`. When the user
+     * has no CANCELLED status at all, a cancelled task is written as done:
+     * the closest state their configuration can express.
+     */
+    private findCancelledSymbol(statusSettings: TasksStatusSettings | undefined): string {
+        if (!statusSettings) return DEFAULT_CANCELLED_SYMBOL;
+        const statuses = [...(statusSettings.coreStatuses ?? []), ...(statusSettings.customStatuses ?? [])];
+        return statuses.find(status => status.type === 'CANCELLED')?.symbol ?? DONE_SYMBOL;
     }
 
 }

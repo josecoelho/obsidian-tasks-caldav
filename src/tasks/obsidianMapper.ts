@@ -60,14 +60,21 @@ export class ObsidianMapper {
     syncTag?: string,
     format: 'emoji' | 'dataview' = 'emoji',
     globalFilter?: string,
+    cancelledSymbol = '-',
   ): string {
+    const checkbox = this.checkbox(task.status, cancelledSymbol);
     return format === 'dataview'
-      ? this.toDataviewMarkdown(task, syncTag, globalFilter)
-      : this.toEmojiMarkdown(task, syncTag, globalFilter);
+      ? this.toDataviewMarkdown(task, checkbox, syncTag, globalFilter)
+      : this.toEmojiMarkdown(task, checkbox, syncTag, globalFilter);
   }
 
-  private toEmojiMarkdown(task: CommonTask, syncTag?: string, globalFilter?: string): string {
-    let line = task.status === 'DONE' ? '- [x] ' : '- [ ] ';
+  private checkbox(status: TaskStatus, cancelledSymbol: string): string {
+    const symbols: Record<TaskStatus, string> = { TODO: ' ', DONE: 'x', CANCELLED: cancelledSymbol };
+    return `- [${symbols[status]}] `;
+  }
+
+  private toEmojiMarkdown(task: CommonTask, checkbox: string, syncTag?: string, globalFilter?: string): string {
+    let line = checkbox;
 
     line += task.title;
 
@@ -109,8 +116,8 @@ export class ObsidianMapper {
     return this.appendBody(line, task.body);
   }
 
-  private toDataviewMarkdown(task: CommonTask, syncTag?: string, globalFilter?: string): string {
-    let line = task.status === 'DONE' ? '- [x] ' : '- [ ] ';
+  private toDataviewMarkdown(task: CommonTask, checkbox: string, syncTag?: string, globalFilter?: string): string {
+    let line = checkbox;
 
     line += task.title;
 
@@ -205,7 +212,9 @@ export class ObsidianMapper {
     return tags.map(tag => tag.replace(/^#/, ''));
   }
 
+  /** By status type: obsidian-tasks also reports cancelled tasks as isDone. */
   private mapStatus(task: ObsidianTask): TaskStatus {
+    if (task.status.configuration.type === 'CANCELLED') return 'CANCELLED';
     if (task.isDone) return 'DONE';
     return 'TODO';
   }

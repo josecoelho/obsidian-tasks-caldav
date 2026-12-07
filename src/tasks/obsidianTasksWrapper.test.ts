@@ -912,13 +912,35 @@ More content`;
             return new ObsidianTasksWrapper(app as unknown as App);
         }
 
-        const defaults = { format: 'emoji', globalFilter: '' };
+        const defaults = { format: 'emoji', globalFilter: '', cancelledSymbol: '-' };
 
         it('reads format and globalFilter from a single loadData call', async () => {
             const loadData = jest.fn().mockResolvedValue({ taskFormat: 'dataview', globalFilter: '#task' });
             const w = wrapperWith({ loadData });
-            await expect(w.getTasksPluginConfig()).resolves.toEqual({ format: 'dataview', globalFilter: '#task' });
+            await expect(w.getTasksPluginConfig()).resolves.toEqual({ ...defaults, format: 'dataview', globalFilter: '#task' });
             expect(loadData).toHaveBeenCalledTimes(1);
+        });
+
+        it('reads the symbol of the first status whose type is CANCELLED', async () => {
+            const statusSettings = {
+                coreStatuses: [{ symbol: ' ', type: 'TODO' }, { symbol: 'x', type: 'DONE' }],
+                customStatuses: [
+                    { symbol: '/', type: 'IN_PROGRESS' },
+                    { symbol: '~', type: 'CANCELLED' },
+                    { symbol: '-', type: 'CANCELLED' },
+                ],
+            };
+            const w = wrapperWith({ loadData: jest.fn().mockResolvedValue({ statusSettings }) });
+            await expect(w.getTasksPluginConfig()).resolves.toEqual({ ...defaults, cancelledSymbol: '~' });
+        });
+
+        it('falls back to the done symbol when no CANCELLED status is configured', async () => {
+            const statusSettings = {
+                coreStatuses: [{ symbol: ' ', type: 'TODO' }, { symbol: 'x', type: 'DONE' }],
+                customStatuses: [],
+            };
+            const w = wrapperWith({ loadData: jest.fn().mockResolvedValue({ statusSettings }) });
+            await expect(w.getTasksPluginConfig()).resolves.toEqual({ ...defaults, cancelledSymbol: 'x' });
         });
 
         it("maps unrecognised taskFormat values to 'emoji'", async () => {
@@ -928,7 +950,7 @@ More content`;
 
         it('preserves a globalFilter without # prefix', async () => {
             const w = wrapperWith({ loadData: jest.fn().mockResolvedValue({ globalFilter: 'todo' }) });
-            await expect(w.getTasksPluginConfig()).resolves.toEqual({ format: 'emoji', globalFilter: 'todo' });
+            await expect(w.getTasksPluginConfig()).resolves.toEqual({ ...defaults, globalFilter: 'todo' });
         });
 
         it('returns defaults when both keys are missing', async () => {

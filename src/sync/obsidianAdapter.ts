@@ -128,7 +128,7 @@ export class ObsidianAdapter {
 		}> = [];
 
 		// used by the create and update cases; the complete case delegates serialisation to obsidian-tasks
-		const { format, globalFilter } = await this.wrapper.getTasksPluginConfig();
+		const { format, globalFilter, cancelledSymbol } = await this.wrapper.getTasksPluginConfig();
 		for (const change of changes) {
 			try {
 				switch (change.type) {
@@ -140,6 +140,7 @@ export class ObsidianAdapter {
 							this.settings.syncTag,
 							format,
 							globalFilter,
+							cancelledSymbol,
 						);
 
 						await this.wrapper.createTask(
@@ -164,6 +165,7 @@ export class ObsidianAdapter {
 							this.settings.syncTag,
 							format,
 							globalFilter,
+							cancelledSymbol,
 						);
 						await this.wrapper.updateTaskInVault(
 							existingTask,
@@ -232,7 +234,7 @@ export class ObsidianAdapter {
 	 * same identities instead of minting new IDs and duplicating tasks.
 	 */
 	async writeBackIds(obsidianTasks: CommonTask[]): Promise<void> {
-		const { format, globalFilter } = await this.wrapper.getTasksPluginConfig();
+		const { format, globalFilter, cancelledSymbol } = await this.wrapper.getTasksPluginConfig();
 		for (const task of obsidianTasks) {
 			const original = this.tasksById.get(task.uid);
 			if (!original) continue;
@@ -245,6 +247,7 @@ export class ObsidianAdapter {
 					this.settings.syncTag,
 					format,
 					globalFilter,
+					cancelledSymbol,
 				);
 				await this.wrapper.updateTaskInVault(original, markdown);
 			} catch (error) {

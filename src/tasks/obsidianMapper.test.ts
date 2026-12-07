@@ -50,6 +50,15 @@ describe('ObsidianMapper', () => {
       expect(mapper.toCommonTask(task, 'id').status).toBe('DONE');
     });
 
+    it('maps a cancelled status by its type, whatever its symbol', () => {
+      // obsidian-tasks reports cancelled tasks as isDone too.
+      const task = makeTask({
+        isDone: true,
+        status: { configuration: { symbol: '~', name: 'Dropped', type: 'CANCELLED' } },
+      });
+      expect(mapper.toCommonTask(task, 'id').status).toBe('CANCELLED');
+    });
+
     it('should map priorities', () => {
       expect(mapper.toCommonTask(makeTask({ priority: '0' }), 'id').priority).toBe('highest');
       expect(mapper.toCommonTask(makeTask({ priority: '1' }), 'id').priority).toBe('high');
@@ -161,6 +170,18 @@ describe('ObsidianMapper', () => {
       const task = { ...baseTask, status: 'DONE' as const };
       expect(mapper.toMarkdown(task, 'sync'))
         .toBe('- [x] Test task 🆔 test-id #sync');
+    });
+
+    it("writes CANCELLED with obsidian-tasks' default cancelled symbol", () => {
+      const task = { ...baseTask, status: 'CANCELLED' as const };
+      expect(mapper.toMarkdown(task, 'sync'))
+        .toBe('- [-] Test task 🆔 test-id #sync');
+    });
+
+    it('writes CANCELLED with the configured cancelled symbol', () => {
+      const task = { ...baseTask, status: 'CANCELLED' as const };
+      expect(mapper.toMarkdown(task, 'sync', 'emoji', undefined, '~'))
+        .toBe('- [~] Test task 🆔 test-id #sync');
     });
 
     it('should include all dates in correct order', () => {
@@ -284,6 +305,12 @@ describe('ObsidianMapper', () => {
       const task = { ...baseTask, status: 'DONE' as const };
       expect(mapper.toMarkdown(task, 'sync', 'dataview'))
         .toBe('- [x] Test task [id:: test-id] #sync');
+    });
+
+    it('serializes a CANCELLED task with the configured cancelled symbol', () => {
+      const task = { ...baseTask, status: 'CANCELLED' as const };
+      expect(mapper.toMarkdown(task, 'sync', 'dataview', undefined, '~'))
+        .toBe('- [~] Test task [id:: test-id] #sync');
     });
 
     it('emits the priority field for every prioritized level', () => {
