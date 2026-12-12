@@ -316,7 +316,11 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
         const second=await make('Fork project Beta');
         if(second.error)return {error:second.error};
         await app.vault.append(app.vault.getAbstractFileByPath(first.path) as any,'\n- [ ] Fork project move #sync');
-        return {first:first.path,second:second.path,secondName:second.name,vault:app.vault.getName(),status:second.status};
+        const schema=await client.projects.schema();
+        if(!schema.ok)return {error:JSON.stringify(schema)};
+        const status=schema.value.statuses.find((item:any)=>item.id!==second.status.id);
+        const field=schema.value.fields.find((item:any)=>item.id==='description'&&item.writable);
+        return {first:first.path,second:second.path,secondName:second.name,vault:app.vault.getName(),status:second.status,newStatus:status?.id,field:field?.id};
       }finally{client.dispose();}
     });
     if(data.error)throw new Error(data.error);
@@ -341,5 +345,39 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
     const after=(await serverTasks(calendarName)).filter(x=>x.todo.getFirstPropertyValue('summary')==='Fork project move');
     expect(after).toHaveLength(1);
     expect(after[0].todo.getFirstPropertyValue('refid')).toBe(ref);
+    // Use the provider's actual schema, not an invented status ID.
+    expect(data.newStatus||data.field).toBeTruthy();
+    const desired={name:data.secondName,status:data.newStatus?{state:'configured',id:data.newStatus}:data.status,...(data.field?{fields:[{id:data.field,value:'CalDAV project description'}]}:{})};
+    after[0].todo.updatePropertyWithValue('x-obsidian-project',JSON.stringify(desired));
+    await putVtodo(calendarName,String(after[0].todo.getFirstPropertyValue('uid')),after[0].root.toString());
+    await syncNow();
+    const verified=await browser.executeObsidian(async ({app},path)=>{
+      const acquired=(app as any).plugins.plugins['abyss-tasks'].getApi(1,{consumerId:'fork-acceptance'});
+      if(!acquired.ok)throw new Error(JSON.stringify(acquired));
+      const client=acquired.value;
+      try{
+        await client.ready();
+        for(let attempt=0;attempt<15;attempt++){
+          const result=await client.projects.resolve({path});
+          if(result.ok&&result.value.type==='found')return result.value.project;
+          await new Promise(resolve=>setTimeout(resolve,150));
+        }
+        throw new Error('Project field readback unavailable');
+      }finally{client.dispose();}
+    },data.second);
+    if(data.newStatus)expect(verified.status).toEqual({state:'configured',id:data.newStatus});
+    if(data.field)expect(verified.fields.find((f:any)=>f.fieldId===data.field)?.value).toBe('CalDAV project description');
+    await syncNow();
+    const newUid='fork-project-remote-create';
+    const root=new ICAL.Component(ICAL.parse(buildVtodoIcs(newUid,'Fork project remote create')) as unknown[]);
+    const todo=root.getFirstSubcomponent('vtodo')!;
+    todo.addProperty(new ICAL.Property(['refid',{},'text',ref],todo));
+    todo.addProperty(new ICAL.Property(['x-obsidian-project',{},'text',JSON.stringify(desired)],todo));
+    await putVtodo(calendarName,newUid,root.toString());
+    await syncNow();
+    const created=await browser.executeObsidian(async ({app},path)=>app.vault.read(app.vault.getAbstractFileByPath(path) as any),data.second);
+    expect(created).toContain('Fork project remote create');
+    await syncNow();
+    expect((await serverTasks(calendarName)).filter(x=>x.todo.getFirstPropertyValue('summary')==='Fork project remote create')).toHaveLength(1);
   });
 });

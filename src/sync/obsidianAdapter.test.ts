@@ -709,7 +709,9 @@ describe('Abyss native sync integration',()=>{
     methods.applyAbyssStatus.mockResolvedValue({nextTask:{...local,id:''}});
     const result=await adapter.applyChanges([{type:'complete',task:base}]);
     expect(methods.stampTaskId).toHaveBeenCalledTimes(1);
-    expect(result.completionRemappings).toEqual([{oldTaskId:'a',newTaskId:expect.any(String)}]);
+    expect(result.completionRemappings).toHaveLength(1);
+    expect(result.completionRemappings[0].oldTaskId).toBe('a');
+    expect(result.completionRemappings[0].newTaskId).toBeTruthy();
   });
   it('fails closed after an identity-changing status update',async()=>{
     const {adapter,methods,base}=make();
