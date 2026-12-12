@@ -233,12 +233,12 @@ export class AbyssTaskSource {
   }
 
   private async findProjectPath(client:AbyssClient,ref:string):Promise<string>{
-    const list=client.projects?.list;
-    if(!list)throw new Error('Abyss project list unavailable');
+    const projects=client.projects;
+    if(!projects?.list)throw new Error('Abyss project list unavailable');
     let cursor:string|undefined,path:string|undefined;
       const seen=new Set<string>();let basis:Observation|undefined;
       do{
-        const page=unwrap(await list({limit:Math.min(100,client.info.limits.maxPageSize),...(cursor?{cursor}:{})}));
+        const page=unwrap(await projects.list({limit:Math.min(100,client.info.limits.maxPageSize),...(cursor?{cursor}:{})}));
         if(basis&&!sameObservation(basis,page))throw new Error('Project list changed during import');basis=page;
         for(const item of page.items)if(await projectRef(this.vaultName,item.path)===ref){if(path&&path!==item.path)throw new Error('Ambiguous project identity');path=item.path;}
         cursor=page.nextCursor;if(cursor&&seen.has(cursor))throw new Error('Repeated project cursor');if(cursor)seen.add(cursor);
