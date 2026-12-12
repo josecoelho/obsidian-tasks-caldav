@@ -285,4 +285,52 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
     const updated=(await serverTasks(calendarName)).find(x=>String(x.todo.getFirstPropertyValue('summary')).includes(title))!;
     expect(updated.todo.getAllProperties('attach').filter(p=>p.getFirstValue()==='https://example.org/doc.pdf')).toHaveLength(1);
   });
+
+  it('moves an existing root between known native projects through the opted-in CalDAV projection',async function(){
+    if(!abyss)this.skip();
+    const data=await browser.executeObsidian(async ({app})=>{
+      const plugin=(app as any).plugins.plugins['tasks-caldav-sync'];
+      plugin.settings.includeAbyssProjectFields=true;
+      await plugin.saveSettings();
+      const acquired=(app as any).plugins.plugins['abyss-tasks'].getApi(1,{consumerId:'fork-acceptance'});
+      if(!acquired.ok)throw new Error(JSON.stringify(acquired));
+      const client=acquired.value;
+      try{
+        const ready=await client.ready();
+        if(!ready.ok)throw new Error(JSON.stringify(ready));
+        const make=async(name:string)=>{
+          const created=await client.projects.create({name,requestId:crypto.randomUUID(),expiresAt:Date.now()+10000});
+          if(!created.ok||!created.receipt.project)throw new Error('Project create: '+JSON.stringify(created));
+          const project=await client.projects.get(created.receipt.project.target);
+          if(!project.ok)throw new Error(JSON.stringify(project));
+          return project.value;
+        };
+        const first=await make('Fork project Alpha');
+        const second=await make('Fork project Beta');
+        await app.vault.append(app.vault.getAbstractFileByPath(first.path) as any,'\n- [ ] Fork project move #sync');
+        return {first:first.path,second:second.path,secondName:second.name,vault:app.vault.getName(),status:second.status};
+      }finally{client.dispose();}
+    });
+    await waitForProvider('Fork project move');
+    await syncNow();
+    const row=(await serverTasks(calendarName)).find(x=>x.todo.getFirstPropertyValue('summary')==='Fork project move')!;
+    expect(row).toBeTruthy();
+    expect(row.todo.getFirstPropertyValue('refid')).toBeTruthy();
+    const {createHash}=await import('node:crypto');
+    const ref='urn:obsidian-project:'+createHash('sha256').update(JSON.stringify([data.vault,data.second])).digest('hex');
+    row.todo.updatePropertyWithValue('refid',ref);
+    row.todo.updatePropertyWithValue('x-obsidian-project',JSON.stringify({name:data.secondName,status:data.status}));
+    await putVtodo(calendarName,String(row.todo.getFirstPropertyValue('uid')),row.root.toString());
+    await syncNow();
+    const notes=await browser.executeObsidian(async ({app},paths)=>({
+      first:await app.vault.read(app.vault.getAbstractFileByPath(paths.first) as any),
+      second:await app.vault.read(app.vault.getAbstractFileByPath(paths.second) as any),
+    }),data);
+    expect(notes.first).not.toContain('Fork project move');
+    expect(notes.second).toContain('Fork project move');
+    await syncNow();
+    const after=(await serverTasks(calendarName)).filter(x=>x.todo.getFirstPropertyValue('summary')==='Fork project move');
+    expect(after).toHaveLength(1);
+    expect(after[0].todo.getFirstPropertyValue('refid')).toBe(ref);
+  });
 });
