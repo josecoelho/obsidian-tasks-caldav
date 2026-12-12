@@ -213,7 +213,20 @@ export class VTODOMapper {
 
   private projectionNames = ['comment','link','attach','refid','x-obsidian-time-entry','x-obsidian-tracked-ms','x-obsidian-project'];
   private projectionValue(name:string,p:ICAL.Property):AbyssWireProperty {
-    return {name,type:name==='link'||name==='attach'?'uri':'text',value:String(p.getFirstValue()),...(p.getParameter('x-obsidian-timestamp')?{timestamp:String(p.getParameter('x-obsidian-timestamp'))}:{})};
+    let value=String(p.getFirstValue());
+    // Older ical.js versions do not know X-property defaults. Accept a
+    // standards-escaped TEXT payload when it arrived as unknown, without
+    // changing ordinary literal text or blindly stripping backslashes.
+    if(name==='x-obsidian-time-entry'||name==='x-obsidian-project'){
+      try{JSON.parse(value);}catch{
+        if(p.type!=='text'){
+          const design=(ICAL.design.icalendar.value as Record<string,{fromICAL?:(s:string)=>string}>).text;
+          const decoded=design.fromICAL?.(value)??value;
+          try{JSON.parse(decoded);value=decoded;}catch{/* preserve malformed foreign data */}
+        }
+      }
+    }
+    return {name,type:name==='link'||name==='attach'?'uri':'text',value,...(p.getParameter('x-obsidian-timestamp')?{timestamp:String(p.getParameter('x-obsidian-timestamp'))}:{})};
   }
   private applyProjection(vtodo: ICAL.Component, values?: AbyssWireProperty[], baseline?: AbyssWireProperty[]): void {
     if(values===undefined)return;

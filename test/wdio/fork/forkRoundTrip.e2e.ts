@@ -254,8 +254,7 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
     const existing=row!.todo.getAllProperties('comment').find(p=>p.getFirstValue()==='Native comment')!;
     existing.setValue('Edited native comment');
     row!.todo.addPropertyWithValue('comment','External calendar comment');
-    const session=new ICAL.Property('x-obsidian-time-entry',row!.todo);
-    session.setValue(JSON.stringify({state:'closed',startMs:Date.parse('2026-12-12T11:00:00Z'),endMs:Date.parse('2026-12-12T11:30:00Z')}));
+    const session=new ICAL.Property(['x-obsidian-time-entry',{},'text',JSON.stringify({state:'closed',startMs:Date.parse('2026-12-12T11:00:00Z'),endMs:Date.parse('2026-12-12T11:30:00Z')})],row!.todo);
     row!.todo.addProperty(session);
     await putVtodo(calendarName,String(row!.todo.getFirstPropertyValue('uid')),row!.root.toString());
     await syncNow();
@@ -268,5 +267,22 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
     const finalRow=(await serverTasks(calendarName)).find(x=>String(x.todo.getFirstPropertyValue('summary')).includes(title))!;
     expect(finalRow.todo.getAllProperties('comment').filter(p=>p.getFirstValue()==='External calendar comment')).toHaveLength(1);
     expect(finalRow.todo.getFirstPropertyValue('x-obsidian-tracked-ms')).toBe('5400000');
+  });
+
+  it('imports safe external references and attachments into the native description without embedding',async function(){
+    if(!abyss)this.skip();
+    const title='Fork rich metadata check';
+    const row=(await serverTasks(calendarName)).find(x=>String(x.todo.getFirstPropertyValue('summary')).includes(title))!;
+    row.todo.addProperty(new ICAL.Property(['link',{},'uri','https://example.org/new-ref'],row.todo));
+    row.todo.addProperty(new ICAL.Property(['attach',{},'uri','https://example.org/doc.pdf'],row.todo));
+    await putVtodo(calendarName,String(row.todo.getFirstPropertyValue('uid')),row.root.toString());
+    await syncNow();
+    const content=await browser.executeObsidian(async ({app})=>app.vault.read(app.vault.getAbstractFileByPath('Rich.md') as any));
+    expect(content).toContain('[CalDAV reference](<https://example.org/new-ref>)');
+    expect(content).toContain('[CalDAV attachment](<https://example.org/doc.pdf>)');
+    expect(content).not.toContain('![CalDAV attachment]');
+    await syncNow();
+    const updated=(await serverTasks(calendarName)).find(x=>String(x.todo.getFirstPropertyValue('summary')).includes(title))!;
+    expect(updated.todo.getAllProperties('attach').filter(p=>p.getFirstValue()==='https://example.org/doc.pdf')).toHaveLength(1);
   });
 });
