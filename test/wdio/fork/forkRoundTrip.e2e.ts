@@ -380,4 +380,93 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
     await syncNow();
     expect((await serverTasks(calendarName)).filter(x=>x.todo.getFirstPropertyValue('summary')==='Fork project remote create')).toHaveLength(1);
   });
+
+  it('round-trips independent dates, multiple dependencies, and native status transitions',async function(){
+    if(!abyss)this.skip();
+    const title='Fork planning fields';
+    await browser.executeObsidian(async ({app},name)=>{
+      await app.vault.create('Planning.md',[
+        '- [ ] Fork prerequisite A #sync 🆔 forkprereqa',
+        '- [ ] Fork prerequisite B #sync 🆔 forkprereqb',
+        '- [ ] '+name+' #sync ➕ 2026-12-01 🛫 2026-12-14 ⏳ 2026-12-15 📅 2026-12-16 ⏰ 09:30 ⏱️ 45m ⛔ forkprereqa,forkprereqb 🆔 forkplan'
+      ].join('\n'));
+    },title);
+    await waitForProvider(title);
+    await syncNow();
+    const rows=await serverTasks(calendarName);
+    const row=rows.find(x=>x.todo.getFirstPropertyValue('summary')===title)!;
+    const a=rows.find(x=>x.todo.getFirstPropertyValue('summary')==='Fork prerequisite A')!;
+    const b=rows.find(x=>x.todo.getFirstPropertyValue('summary')==='Fork prerequisite B')!;
+    const aUid=String(a.todo.getFirstPropertyValue('uid')),bUid=String(b.todo.getFirstPropertyValue('uid'));
+    const uid=String(row.todo.getFirstPropertyValue('uid'));
+    const deps=(todo:ICAL.Component)=>todo.getAllProperties('related-to').filter(p=>p.getParameter('reltype')==='DEPENDS-ON');
+    expect(deps(row.todo).map(p=>p.getFirstValue()).sort()).toEqual([aUid,bUid].sort());
+    expect(row.todo.getFirstPropertyValue('dtstart')?.toString()).toBe('2026-12-14');
+    expect(row.todo.getFirstPropertyValue('x-obsidian-dtstart-role')).toBe('START');
+    expect(row.todo.getFirstPropertyValue('x-obsidian-scheduled-date')).toBe('2026-12-15');
+    expect(row.todo.getFirstPropertyValue('created')?.toString()).toContain('2026-12-01');
+    expect(row.todo.getFirstPropertyValue('due')?.toString()).toBe('2026-12-16');
+    expect(row.todo.getFirstPropertyValue('x-obsidian-time')).toBe('09:30');
+    expect(row.todo.getFirstPropertyValue('estimated-duration')).toBe('PT45M');
+    row.todo.updatePropertyWithValue('dtstart',ICAL.Time.fromDateString('2026-12-17'));
+    row.todo.updatePropertyWithValue('x-obsidian-scheduled-date','2026-12-18');
+    row.todo.updatePropertyWithValue('due',ICAL.Time.fromDateString('2026-12-19'));
+    row.todo.updatePropertyWithValue('created',ICAL.Time.fromString('2026-12-02T12:00:00Z'));
+    row.todo.updatePropertyWithValue('status','IN-PROCESS');
+    row.todo.removeAllProperties('x-obsidian-status-symbol');
+    row.todo.updatePropertyWithValue('percent-complete',35);
+    row.todo.removeProperty(deps(row.todo).find(p=>p.getFirstValue()===bUid)!);
+    await putVtodo(calendarName,uid,row.root.toString());
+    await syncNow();
+    const line=()=>browser.executeObsidian(async ({app},name)=>(await app.vault.read(app.vault.getAbstractFileByPath('Planning.md') as any)).split('\n').find(l=>l.includes(name)),title);
+    expect(await line()).toContain('➕ 2026-12-02');
+    expect(await line()).toContain('🛫 2026-12-17');
+    expect(await line()).toContain('⏳ 2026-12-18');
+    expect(await line()).toContain('📅 2026-12-19');
+    expect(await line()).toContain('⛔ forkprereqa');
+    expect(await line()).not.toContain('forkprereqb');
+    await syncNow();
+    const read=async()=>(await serverTasks(calendarName)).find(x=>x.todo.getFirstPropertyValue('uid')===uid)!;
+    let verified=await read();
+    expect(verified.todo.getFirstPropertyValue('status')).toBe('IN-PROCESS');
+    expect(Number(verified.todo.getFirstPropertyValue('percent-complete'))).toBe(35);
+    expect(deps(verified.todo).map(p=>p.getFirstValue())).toEqual([aUid]);
+    verified.todo.updatePropertyWithValue('status','CANCELLED');
+    verified.todo.removeAllProperties('x-obsidian-status-symbol');
+    verified.todo.updatePropertyWithValue('x-obsidian-cancelled-date','2026-12-12');
+    await putVtodo(calendarName,uid,verified.root.toString());
+    await syncNow();
+    expect(await line()).toContain('❌ 2026-12-12');
+    await syncNow();
+    verified=await read();
+    expect(verified.todo.getFirstPropertyValue('status')).toBe('CANCELLED');
+    verified.todo.updatePropertyWithValue('status','NEEDS-ACTION');
+    verified.todo.removeAllProperties('x-obsidian-status-symbol');
+    verified.todo.removeAllProperties('x-obsidian-cancelled-date');
+    await putVtodo(calendarName,uid,verified.root.toString());
+    await syncNow();await syncNow();
+    expect(await line()).toMatch(/- \[ \]/);
+    expect(await line()).not.toContain('❌');
+    expect((await read()).todo.getFirstPropertyValue('status')).toBe('NEEDS-ACTION');
+  });
+
+  it('does not mistake a completion-relative due-date edit for a completed recurrence',async function(){
+    if(!abyss)this.skip();
+    const title='Fork completion relative';
+    await browser.executeObsidian(async ({app},name)=>{
+      await app.vault.create('CompletionRelative.md','- [ ] '+name+' #sync 🔁 every day when done 📅 2027-01-03 🏁 keep');
+    },title);
+    await waitForProvider(title);
+    await syncNow();
+    const row=(await serverTasks(calendarName)).find(x=>x.todo.getFirstPropertyValue('summary')===title)!;
+    expect(row.todo.getFirstPropertyValue('x-obsidian-recurrence-when-done')).toBe('TRUE');
+    row.todo.updatePropertyWithValue('due',ICAL.Time.fromDateString('2027-01-04'));
+    await putVtodo(calendarName,String(row.todo.getFirstPropertyValue('uid')),row.root.toString());
+    await syncNow();await syncNow();
+    const lines=await browser.executeObsidian(async ({app},name)=>(await app.vault.read(app.vault.getAbstractFileByPath('CompletionRelative.md') as any)).split('\n').filter(l=>l.includes(name)),title);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain('[ ]');
+    expect(lines[0]).toContain('when done');
+    expect(lines[0]).toContain('2027-01-04');
+  });
 });
