@@ -10,6 +10,7 @@ import { assertAcyclicDependencies, uniqueDependencies, mergeAuthoredDependencie
 import { cleanTitle, cleanNotes, preserveAuthoredText, NotesCleaning } from "../utils/outboundText";
 import { externalLinkProperties, projectionSignature } from '../tasks/abyssProjection';
 import { nativeEntries, nativeEntryRows, nativeEntrySignature } from '../tasks/abyssInbound';
+import { projectIdentity, projectSignature } from '../tasks/abyssProjects';
 import { mergeReferenceBody, referenceEntries, referenceSignature } from '../tasks/abyssReferences';
 import { generateTaskId } from "../utils/taskIdGenerator";
 import { stripTagIdentifier } from "../utils/tagIdentifier";
@@ -183,6 +184,20 @@ export class ObsidianAdapter {
 		// used by the create and update cases; the complete case delegates serialisation to obsidian-tasks
 		const { format, globalFilter } = await this.wrapper.getTasksPluginConfig();
 		const references = new Map(this.tasksById);
+		if(this.wrapper.allowsAbyssProjectImport?.()){
+			const projects=new Map<string,string>();
+			for(const change of changes){
+				if(change.type!=='update'&&change.type!=='create')continue;
+				const prior=this.tasksById.get(change.task.uid)?.abyssProjection;
+				const desired=change.task.abyssProjection;
+				if(projectSignature(prior)===projectSignature(desired))continue;
+				const id=projectIdentity(desired);
+				if(!id)throw new Error('Project membership removal requires explicit destination');
+				const sig=projectSignature(desired);
+				if(projects.has(id)&&projects.get(id)!==sig)throw new Error('Conflicting remote metadata for one project');
+				projects.set(id,sig);
+			}
+		}
 		for (const change of this.orderCreatesParentFirst(changes)) {
 			try {
 				switch (change.type) {
@@ -270,6 +285,10 @@ export class ObsidianAdapter {
 						);
 						if(existingTask.abyssProjection !== undefined && (!bodyChanged||nativeDescription)) await this.wrapper.updateTaskInVault(writeTarget,markdown,true);
 						else await this.wrapper.updateTaskInVault(writeTarget,markdown);
+						if(existingTask.abyssProjectImport&&change.task.abyssProjection!==undefined&&projectSignature(existingTask.abyssProjection)!==projectSignature(change.task.abyssProjection)){
+							const moved=await this.wrapper.applyAbyssProject(writeTarget,change.previousVersion?.abyssProjection??existingTask.abyssProjection??[],change.task.abyssProjection);
+							references.set(change.task.uid,moved);
+						}
 						break;
 					}
 

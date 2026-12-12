@@ -12,6 +12,7 @@ import ICAL from 'ical.js';
 import { planStatusWrite, statusFromVTODO, encodeAbyssSymbol, decodeAbyssSymbol } from './statusPlan';
 import { projectionSignature, type AbyssWireProperty } from '../tasks/abyssProjection';
 import { nativeEntries, nativeEntryKey, syncProjectionEntries } from '../tasks/abyssInbound';
+import { projectEntries } from '../tasks/abyssProjects';
 import { referenceEntries } from '../tasks/abyssReferences';
 import { CommonTask } from '../sync/types';
 import { extractInlineTags, stripInlineTags } from '../utils/inlineTags';
@@ -233,7 +234,7 @@ export class VTODOMapper {
     // Unmarked native values are adopted only after a successful baseline.
     // Unknown or unrelated foreign values/parameters remain untouched.
     const remaining=values.slice();
-    const previous=syncProjectionEntries(baseline);
+    const previous=[...syncProjectionEntries(baseline),...projectEntries(baseline)];
     for(const name of this.projectionNames) for(const prop of vtodo.getAllProperties(name)) {
       if(prop.getParameter('x-obsidian-managed')==='TRUE'){vtodo.removeProperty(prop);continue;}
       const value=this.projectionValue(name,prop);
@@ -251,7 +252,8 @@ export class VTODOMapper {
     }
   }
   private readProjection(vtodo: ICAL.Component): AbyssWireProperty[] {
-    return this.projectionNames.flatMap(name=>vtodo.getAllProperties(name).filter(p=>name==='comment'||name==='x-obsidian-time-entry'||referenceEntries([this.projectionValue(name,p)]).length>0||p.getParameter('x-obsidian-managed')==='TRUE').map(p=>this.projectionValue(name,p)));
+    const project=projectEntries(['refid','x-obsidian-project'].flatMap(name=>vtodo.getAllProperties(name).map(p=>this.projectionValue(name,p))));
+    return this.projectionNames.flatMap(name=>vtodo.getAllProperties(name).filter(p=>name==='comment'||name==='x-obsidian-time-entry'||referenceEntries([this.projectionValue(name,p)]).length>0||project.some(x=>projectionSignature([x])===projectionSignature([this.projectionValue(name,p)]))||p.getParameter('x-obsidian-managed')==='TRUE').map(p=>this.projectionValue(name,p)));
   }
 
   private setOrRemove(vtodo: ICAL.Component, name: string, value: string): void {

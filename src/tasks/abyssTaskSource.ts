@@ -1,3 +1,5 @@
+import { projectRef, projectIdentity, planProjectPatch, type ProjectSchema, type ProjectPatch } from './abyssProjects';
+import type { AbyssWireProperty } from './abyssProjection';
 import { projectProperties, externalLinkProperties, type AbyssComment, type AbyssSession, type AbyssProject } from './abyssProjection';
 import type { ObsidianTask } from './obsidianTasksWrapper';
 import { dependencyIds, validTime, validDuration } from './taskSource';
@@ -30,6 +32,7 @@ export interface AbyssTask {
   onCompletionExplicit?: boolean;
   authoredId?: string;
   source: {path: string; line: number};
+  parentTarget?:string;
 }
 type Selector = {authoredId: string} | {source: {path: string; line: number}};
 type Mutation = {target: string; expectedRevision: string; requestId: string; expiresAt: number};
@@ -40,7 +43,7 @@ export interface AbyssClient {
   ready(): Promise<Result<Observation>>;
   subscribe(listener: (event: Event) => void): Result<() => void>;
   dispose(): void;
-  projects?: {list?(query:{limit:number;cursor?:string}):Promise<Result<Observation & {items:readonly {path:string}[];nextCursor?:string}>>;resolve(query:{path:string}): Promise<Result<({type:'found';project:AbyssProject}|{type:'not-found'}) & {observation:Observation}>>};
+  projects?: {schema?():Promise<Result<ProjectSchema>>;update?(query:ProjectPatch & {target:string;expectedRevision:string;requestId:string;expiresAt:number}):Promise<MutationResult>;moveTask?(query:{target:string;expectedRevision:string;taskTarget:string;expectedTaskRevision:string;requestId:string;expiresAt:number}):Promise<MutationResult>;list?(query:{limit:number;cursor?:string}):Promise<Result<Observation & {items:readonly {path:string}[];nextCursor?:string}>>;resolve(query:{path:string}): Promise<Result<({type:'found';project:AbyssProject}|{type:'not-found'}) & {observation:Observation}>>};
   tasks: {
     tree?(query:{target:string;expectedRevision:string;limit:number;cursor?:string}): Promise<Result<Observation & {tree:{target:string;revision:string;description?:string;comments:readonly (AbyssComment & {target:string})[];timeEntries:readonly (AbyssSession & {target:string})[];commentCount:number;timeEntryCount:number};nextCursor?:string}>>;
     list(query: {limit: number; cursor?: string}): Promise<Result<Observation & {items: readonly AbyssTask[]; nextCursor?: string}>>;
@@ -156,6 +159,7 @@ export class AbyssTaskSource {
           }
           for (const snapshot of snapshots) {
             const task = mapAbyssTask(snapshot, await this.readLine(snapshot.source.path, snapshot.source.line));
+            task.abyssProjectImport=this.includeProjectFields;
             if (client.tasks.tree) {
               const comments = new Map<string,AbyssComment>();
               const sessions = new Map<string,AbyssSession>();
@@ -186,8 +190,7 @@ export class AbyssTaskSource {
                 if(!sameObservation(basis,result.observation)){stale=true;break;}
                 if(result.type==='found') {
                   const p=result.project;
-                  const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([this.vaultName,p.path])));
-                  const id='urn:obsidian-project:'+Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('');
+                  const id=await projectRef(this.vaultName,p.path);
                   projects.set(path,{id,data:{name:p.name,...(this.includeProjectFields?{status:p.status,tags:[...p.tags],fields:p.fields.filter(f=>f.state==='value').map(f=>({id:f.fieldId,value:f.value}))}:{})}});
                 } else projects.set(path,null);
               }
@@ -227,6 +230,55 @@ export class AbyssTaskSource {
     if (task.id) return {authoredId: task.id};
     if (task.taskLocation._lineNumber === undefined) throw new Error('Abyss task has no source line');
     return {source: {path: task.taskLocation.path, line: task.taskLocation._lineNumber}};
+  }
+
+  /** Native project move/update only for an explicitly opted-in, resolved project. */
+  async applyProject(task:ObsidianTask,before:AbyssWireProperty[],after:AbyssWireProperty[]):Promise<ObsidianTask>{
+    if(!this.includeProjectFields||!task.id)throw new Error('Project import requires opt-in and stable task identity');
+    const ref=projectIdentity(after);
+    if(!ref)throw new Error('Removing project membership requires an explicit destination note');
+    return this.withClient(async client=>{
+      const projects=client.projects;
+      if(!projects?.list||!projects.schema||!projects.update||!projects.moveTask)throw new Error('Abyss project mutation API unavailable');
+      let cursor:string|undefined,path:string|undefined;
+      const seen=new Set<string>();let basis:Observation|undefined;
+      do{
+        const page=unwrap(await projects.list({limit:Math.min(100,client.info.limits.maxPageSize),...(cursor?{cursor}:{})}));
+        if(basis&&!sameObservation(basis,page))throw new Error('Project list changed during import');basis=page;
+        for(const item of page.items)if(await projectRef(this.vaultName,item.path)===ref){if(path&&path!==item.path)throw new Error('Ambiguous project identity');path=item.path;}
+        cursor=page.nextCursor;if(cursor&&seen.has(cursor))throw new Error('Repeated project cursor');if(cursor)seen.add(cursor);
+      }while(cursor);
+      if(!path)throw new Error('Remote project REFID is not a known local project');
+      const resolveProject=async()=>{
+        const r=unwrap(await projects.resolve({path:path!}));
+        if(r.type!=='found'||!r.project.target||!r.project.revision)throw new Error('Project target unavailable');
+        return {...r.project,target:r.project.target,revision:r.project.revision};
+      };
+      const resolveTask=async()=>{
+        const r=unwrap(await client.tasks.resolve({authoredId:task.id}));
+        if(r.type!=='found')throw new Error('Project task identity unavailable');return r.task;
+      };
+      const request=()=>({requestId:crypto.randomUUID(),expiresAt:Date.now()+Math.min(60000,client.info.limits.maxRequestWindowMs)});
+      const check=(r:MutationResult)=>{if(!r.ok||!['committed','unchanged'].includes(r.receipt.effects)||!['none','reread'].includes(r.receipt.recovery))throw new Error('Project mutation requires reconciliation');};
+      let project=await resolveProject();let current=await resolveTask();
+      // Validate every field before moving a root or editing the project.
+      const schema=unwrap(await projects.schema());
+      let patch=planProjectPatch(project,schema,before,after);
+      if(current.source.path!==path){
+        if(current.parentTarget)throw new Error('Cannot independently move a nested task into another project');
+        check(await projects.moveTask({target:project.target,expectedRevision:project.revision,taskTarget:current.target,expectedTaskRevision:current.revision,...request()}));
+        current=await resolveTask();
+        if(current.source.path!==path)throw new Error('Project move readback differs');
+        project=await resolveProject();patch=planProjectPatch(project,schema,before,after);
+      }
+      if(Object.keys(patch).length){
+        check(await projects.update({target:project.target,expectedRevision:project.revision,...patch,...request()}));
+        const verified=await resolveProject();
+        if(Object.keys(planProjectPatch(verified,schema,before,after)).length)throw new Error('Project field readback differs');
+      }
+      current=await resolveTask();
+      return mapAbyssTask(current,await this.readLine(current.source.path,current.source.line));
+    });
   }
 
   /** Revision-bound native description edit; never rewrite comments, time entries or child blocks. */

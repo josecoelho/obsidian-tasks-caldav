@@ -1,5 +1,6 @@
 import { CommonTask, Changeset, SyncChange, Conflict, ConflictStrategy } from './types';
 import { projectionSignature } from '../tasks/abyssProjection';
+import { projectSignature } from '../tasks/abyssProjects';
 import { syncProjectionSignature } from '../tasks/abyssInbound';
 import { dependencySetsEqual } from './dependencies';
 import { detectRecurrenceCompletion } from '../caldav/recurrenceDetector';
@@ -104,12 +105,15 @@ export function diff(
       const nativeBaseline = base.abyssProjection !== undefined && obs.abyssProjection !== undefined && cal.abyssProjection !== undefined;
       const obsNativeChanged = nativeBaseline && syncProjectionSignature(obs.abyssProjection)!==syncProjectionSignature(base.abyssProjection);
       const calNativeChanged = nativeBaseline && syncProjectionSignature(cal.abyssProjection)!==syncProjectionSignature(base.abyssProjection);
-      const obsChanged = !tasksEqual(obs, base) || obsNativeChanged;
-      const calChanged = !tasksEqual(cal, base) || calNativeChanged;
+      const projectManaged=nativeBaseline&&obs.abyssProjectImport===true;
+      const obsProjectChanged=projectManaged&&projectSignature(obs.abyssProjection)!==projectSignature(base.abyssProjection);
+      const calProjectChanged=projectManaged&&projectSignature(cal.abyssProjection)!==projectSignature(base.abyssProjection);
+      const obsChanged = !tasksEqual(obs, base) || obsNativeChanged || obsProjectChanged;
+      const calChanged = !tasksEqual(cal, base) || calNativeChanged || calProjectChanged;
       const projectionChanged=obs.abyssProjection!==undefined && projectionSignature(obs.abyssProjection)!==projectionSignature(cal.abyssProjection);
 
       if (obsChanged && calChanged) {
-        if (tasksEqual(obs, cal) && (!nativeBaseline || syncProjectionSignature(obs.abyssProjection)===syncProjectionSignature(cal.abyssProjection))) {
+        if (tasksEqual(obs, cal) && (!nativeBaseline || syncProjectionSignature(obs.abyssProjection)===syncProjectionSignature(cal.abyssProjection)) && (!projectManaged||projectSignature(obs.abyssProjection)===projectSignature(cal.abyssProjection))) {
           // Convergent edit: both sides arrived at the same value, nothing to do.
           // Baseline catches up on the next successful sync.
           if(projectionChanged)toCalDAV.push({type:'update',task:obs,previousVersion:base});

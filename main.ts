@@ -398,7 +398,7 @@ class CalDAVSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName('Include project details')
-			.setDesc('Also export project status, tags and custom fields to synced calendars; off by default because project data may be private.')
+			.setDesc('Export project status, tags and custom fields, and allow changes to known local projects from synced calendars. Off by default.')
 			.addToggle(toggle => toggle.setValue(this.plugin.settings.includeAbyssProjectFields === true).onChange(async value => {
 				this.plugin.settings.includeAbyssProjectFields = value;
 				await this.plugin.saveSettings();

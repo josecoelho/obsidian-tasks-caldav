@@ -60,6 +60,7 @@ function locateTask(lines: string[], task: TaskReference): number {
 export interface ObsidianTask {
     abyssSource?: boolean;
     abyssProjection?: AbyssWireProperty[];
+    abyssProjectImport?:boolean;
     abyssDescription?: string;
     timeOfDay?: string | null;
     durationMinutes?: number | null;
@@ -131,6 +132,12 @@ export class ObsidianTasksWrapper {
     async applyAbyssStatus(task: ObsidianTask, status: TaskStatus, completion = false, preferred?: string | null): Promise<{task?: ObsidianTask; nextId?: string; nextTask?: ObsidianTask; originalState?: 'retained'|'removed'}> {
         if (!this.abyss) throw new Error('Abyss source is not active');
         return preferred === undefined ? this.abyss.setStatus(task, status, completion) : this.abyss.setStatus(task, status, completion, preferred);
+    }
+
+    allowsAbyssProjectImport():boolean{return !!this.abyss&&this.includeProjectFields;}
+    async applyAbyssProject(task:ObsidianTask,before:AbyssWireProperty[],after:AbyssWireProperty[]):Promise<ObsidianTask>{
+        if(!this.abyss)throw new Error('Abyss source is not active');
+        return this.abyss.applyProject(task,before,after);
     }
 
     async setAbyssDescription(task: ObsidianTask, body: string): Promise<ObsidianTask> {

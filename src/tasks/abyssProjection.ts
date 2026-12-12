@@ -17,6 +17,8 @@ export interface AbyssSession {
   issue?: string;
 }
 export interface AbyssProject {
+  target?:string;
+  revision?:string;
   path: string;
   name: string;
   status: {state:string;id?:string;value?:string};
