@@ -245,4 +245,28 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
     expect(await content()).not.toContain(remove);
     expect((await serverTasks(calendarName)).filter(x=>x.todo.getFirstPropertyValue('summary')===remove)).toHaveLength(0);
   });
+
+  it('pulls edited comments, imported standard comments and closed sessions with exact native readback', async function () {
+    if(!abyss) this.skip();
+    const title='Fork rich metadata check';
+    const row=(await serverTasks(calendarName)).find(x=>String(x.todo.getFirstPropertyValue('summary')).includes(title));
+    expect(row).toBeTruthy();
+    const existing=row!.todo.getAllProperties('comment').find(p=>p.getFirstValue()==='Native comment')!;
+    existing.setValue('Edited native comment');
+    row!.todo.addPropertyWithValue('comment','External calendar comment');
+    const session=new ICAL.Property('x-obsidian-time-entry',row!.todo);
+    session.setValue(JSON.stringify({state:'closed',startMs:Date.parse('2026-12-12T11:00:00Z'),endMs:Date.parse('2026-12-12T11:30:00Z')}));
+    row!.todo.addProperty(session);
+    await putVtodo(calendarName,String(row!.todo.getFirstPropertyValue('uid')),row!.root.toString());
+    await syncNow();
+    const content=()=>browser.executeObsidian(async ({app})=>app.vault.read(app.vault.getAbstractFileByPath('Rich.md') as any));
+    expect(await content()).toContain('2026-12-12: Edited native comment');
+    expect(await content()).toContain('External calendar comment');
+    expect(await content()).toContain('2026-12-12T11:00:00.000Z');
+    expect(await content()).not.toContain('2026-12-12: Native comment');
+    await syncNow();
+    const finalRow=(await serverTasks(calendarName)).find(x=>String(x.todo.getFirstPropertyValue('summary')).includes(title))!;
+    expect(finalRow.todo.getAllProperties('comment').filter(p=>p.getFirstValue()==='External calendar comment')).toHaveLength(1);
+    expect(finalRow.todo.getFirstPropertyValue('x-obsidian-tracked-ms')).toBe('5400000');
+  });
 });

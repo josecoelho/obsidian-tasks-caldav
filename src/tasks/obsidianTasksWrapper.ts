@@ -26,6 +26,19 @@ function subtreeEnd(lines: string[], start: number): number {
     return end;
 }
 
+/** Direct non-task child source; exclude nested task subtrees from the guard. */
+function directEntrySource(lines:string[],start:number):string {
+    const end=subtreeEnd(lines,start);
+    const direct=Math.min(...lines.slice(start+1,end).map(indentWidth));
+    const own:string[]=[];
+    for(let i=start+1;i<end;i++){
+        if(indentWidth(lines[i])===direct&&isTaskLine(lines[i])){
+            i=subtreeEnd(lines,i)-1;
+        }else own.push(lines[i]);
+    }
+    return JSON.stringify(own);
+}
+
 type TaskReference = Pick<ObsidianTask, 'id' | 'originalMarkdown' | 'taskLocation'>;
 
 function locateTask(lines: string[], task: TaskReference): number {
@@ -107,6 +120,7 @@ export class ObsidianTasksWrapper {
 
     private abyss: AbyssTaskSource | null = null;
     private abyssCache: ObsidianTask[] = [];
+    private nativeEntrySource = new WeakMap<ObsidianTask,string>();
 
     constructor(app: App, private preference: TaskSource = 'auto', private includeProjectFields = false) {
         this.app = app;
@@ -134,6 +148,8 @@ export class ObsidianTasksWrapper {
             const lines=content.split(/\r?\n/);
             const matches=lines.map((l,i)=>({l,i})).filter(({l})=>isTaskLine(l)&&(l.match(/🆔\s+(\S+)/)?.[1]===task.id||l.match(/\[id::\s*([^\]]+)\]/)?.[1].trim()===task.id));
             if(matches.length!==1)throw new Error('Ambiguous native entry task identity');
+            const expected=this.nativeEntrySource.get(task);
+            if(expected===undefined||directEntrySource(lines,matches[0].i)!==expected)throw new Error('Native entry source changed since provider snapshot');
             return patchNativeEntries(content,matches[0].i,task.originalMarkdown,before,after);
         });
         // Observe native parsed values, not just our written text. A stale index
@@ -604,6 +620,7 @@ export class ObsidianTasksWrapper {
                             break;
                         }
                     }
+                    if(requireComplete&&task.abyssProjection!==undefined)this.nativeEntrySource.set(task,directEntrySource(lines,line));
                     result.push({
                         task,
                         body: task.abyssDescription ?? this.extractBodyFromFile(content, line),

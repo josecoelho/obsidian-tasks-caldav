@@ -68,8 +68,8 @@ export function nativeEntryRows(p:AbyssWireProperty):string[]{
 const width=(line:string)=>[...(line.match(/^[ \t]*/)?.[0]??'')].reduce((n,c)=>c==='\t'?n+4-n%4:n+1,0);
 const prefix=(line:string)=>line.match(/^[ \t]*/)?.[0]??'';
 function variants(rows:string[],name:string):string[][]{
-  if(name==='x-obsidian-time-entry')return [rows,rows.map(r=>r.replace(/^(\- \S+)\.000Z → (\S+)\.000Z(?= |$)/,'$1Z → $2Z'))];
-  return [rows,rows.map(r=>r.replace(/^(\- \S+)\.000Z: /,'$1Z: '))];
+  if(name==='x-obsidian-time-entry')return [rows,rows.map(r=>r.replace(/^(- \S+)\.000Z → (\S+)\.000Z(?= |$)/,'$1Z → $2Z'))];
+  return [rows,rows.map(r=>r.replace(/^(- \S+)\.000Z: /,'$1Z: '))];
 }
 /** Rewrite only exact, uniquely matched direct entries. Unknown spellings, nested
  * rows, stale headers and ambiguous duplicate entries fail before a write.
