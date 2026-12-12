@@ -26,7 +26,7 @@ describe('Abyss wire metadata',()=>{
     const updated=mapper.taskToVTODO({...base,abyssProjection:[]},'a',original);
     expect(updated).toContain('COMMENT:Foreign comment');
     expect(updated).toContain('https://example.org/foreign');
-    expect(mapper.vtodoToTask({url:'a',data:updated}).abyssProjection).toEqual([{name:'comment',type:'text',value:'Foreign comment'}]);
+    expect(mapper.vtodoToTask({url:'a',data:updated}).abyssProjection).toEqual([{name:'comment',type:'text',value:'Foreign comment'},{name:'attach',type:'uri',value:'https://example.org/foreign'}]);
   });
   it('pushes changed projections without a false content conflict and is idempotent',()=>{
     const local={...base,abyssProjection:values};

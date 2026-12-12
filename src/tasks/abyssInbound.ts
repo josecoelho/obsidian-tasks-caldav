@@ -1,10 +1,13 @@
 import type { AbyssWireProperty } from './abyssProjection';
 import { projectionSignature } from './abyssProjection';
+import { referenceEntries, referenceSignature } from './abyssReferences';
 
 /** Only the two native entry types can be imported. Never start a timer from a remote record. */
 export function nativeEntries(values?: readonly AbyssWireProperty[]): AbyssWireProperty[] {
   return (values ?? []).filter(p=>p.name==='comment'||p.name==='x-obsidian-time-entry');
 }
+export function syncProjectionEntries(values?:readonly AbyssWireProperty[]):AbyssWireProperty[]{return [...nativeEntries(values),...referenceEntries(values)];}
+export function syncProjectionSignature(values?:readonly AbyssWireProperty[]):string{return JSON.stringify([nativeEntrySignature(values),referenceSignature(values)]);}
 export function nativeEntrySignature(values?: readonly AbyssWireProperty[]): string {
   return JSON.stringify(nativeEntries(values).map(nativeEntryKey).sort());
 }

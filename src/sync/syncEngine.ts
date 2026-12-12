@@ -6,7 +6,7 @@ import { CalDAVSettings, CalendarMapping, IdMapping, SyncDirection } from "../ty
 import { CalDAVAdapter } from "./caldavAdapter";
 import { ObsidianAdapter } from "./obsidianAdapter";
 import { diff } from "./diff";
-import { nativeEntries } from '../tasks/abyssInbound';
+import { syncProjectionEntries } from '../tasks/abyssInbound';
 import { applicableChanges } from "./applicableChanges";
 import { SyncProgress } from "./progress";
 import { CommonTask, Conflict, ConflictStrategy, SyncChange } from "./types";
@@ -380,7 +380,7 @@ export class SyncEngine {
 		delete copy.dependsOn;
 		delete copy.caldavDependencyIds;
 		delete copy.managedDependencyIds;
-		if(copy.abyssProjection!==undefined)copy.abyssProjection=nativeEntries(copy.abyssProjection);
+		if(copy.abyssProjection!==undefined)copy.abyssProjection=syncProjectionEntries(copy.abyssProjection);
 		delete copy.managedProjectionBefore;
 		return copy;
 	}

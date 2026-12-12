@@ -10,6 +10,7 @@ import { assertAcyclicDependencies, uniqueDependencies, mergeAuthoredDependencie
 import { cleanTitle, cleanNotes, preserveAuthoredText, NotesCleaning } from "../utils/outboundText";
 import { externalLinkProperties, projectionSignature } from '../tasks/abyssProjection';
 import { nativeEntries, nativeEntryRows, nativeEntrySignature } from '../tasks/abyssInbound';
+import { mergeReferenceBody, referenceEntries, referenceSignature } from '../tasks/abyssReferences';
 import { generateTaskId } from "../utils/taskIdGenerator";
 import { stripTagIdentifier } from "../utils/tagIdentifier";
 
@@ -202,9 +203,9 @@ export class ObsidianAdapter {
 							globalFilter,
 						);
 
-						if(this.wrapper.usesAbyss?.()&&nativeEntries(change.task.abyssProjection).length){
+						if(this.wrapper.usesAbyss?.()&&(nativeEntries(change.task.abyssProjection).length||referenceEntries(change.task.abyssProjection).length)){
 							const head=markdown.split('\n')[0];
-							const body=change.task.body.split('\n').filter(Boolean).map(l=>'    - > '+l);
+							const body=mergeReferenceBody(change.task.body,[],change.task.abyssProjection).split('\n').filter(Boolean).map(l=>'    - > '+l);
 							const rows=nativeEntries(change.task.abyssProjection).flatMap(p=>nativeEntryRows(p).map(r=>'    '+r));
 							markdown=[head,...body,...rows].join('\n');
 						}
@@ -240,8 +241,12 @@ export class ObsidianAdapter {
 						}
 						const authored=this.authoredText.get(change.task.uid);
 						const bodyChanged=!authored || cleanNotes(authored.body,this.settings.notesCleaning)!==change.task.body;
-						const nativeDescription=existingTask.abyssDescription!==undefined || (existingTask.abyssProjection!==undefined && nativeEntries(existingTask.abyssProjection).length>0);
-						if(nativeDescription && bodyChanged)writeTarget=await this.wrapper.setAbyssDescription(writeTarget,change.task.body);
+						const referencesChanged=existingTask.abyssProjection!==undefined&&change.task.abyssProjection!==undefined&&referenceSignature(existingTask.abyssProjection)!==referenceSignature(change.task.abyssProjection);
+						const nativeDescription=referencesChanged||existingTask.abyssDescription!==undefined || (existingTask.abyssProjection!==undefined && nativeEntries(existingTask.abyssProjection).length>0);
+						if(nativeDescription && (bodyChanged||referencesChanged)){
+							const body=mergeReferenceBody(bodyChanged?change.task.body:existingTask.abyssDescription??'',existingTask.abyssProjection,change.task.abyssProjection);
+							writeTarget=await this.wrapper.setAbyssDescription(writeTarget,body);
+						}
 						const previousParent = this.currentParents.get(change.task.uid) ?? null;
 						const nextParent = change.task.parentUid ?? null;
 						const parent = nextParent ? references.get(nextParent) ?? this.wrapper.findTaskById(nextParent) : null;

@@ -40,17 +40,22 @@ export function projectProperties(comments: readonly AbyssComment[], sessions: r
   return values;
 }
 /** External links only. Never fetch an attachment or expose a local file path. */
+export function safeExternalReference(name:string,value:string):boolean{
+  if(!/^(https?:\/\/|mailto:)/i.test(value)||/[\s<>]/.test(value))return false;
+  if(name==='attach'&&!/^https?:\/\//i.test(value))return false;
+  try {const url=new URL(value);return (url.protocol==='http:'||url.protocol==='https:')?!!url.hostname&&!url.username&&!url.password:url.protocol==='mailto:';}catch{return false;}
+}
+
 export function externalLinkProperties(text: string): AbyssWireProperty[] {
   const result: AbyssWireProperty[] = [];
   const seen=new Set<string>();
   const add=(name:string,raw:string)=>{
     const value=raw.replace(/^<|>$/g,'');
-    if(!/^(https?:\/\/|mailto:)/i.test(value)||/[\s\r\n]/.test(value))return;
-    if(name==='attach'&&!/^https?:\/\//i.test(value))return;
+    if(!safeExternalReference(name,value))return;
     const key=name+' '+value;
     if(!seen.has(key)){seen.add(key);result.push({name,type:'uri',value});}
   };
   // Match authored Markdown links/images and explicit angle-bracket autolinks.
-  for(const match of text.matchAll(/(!?)\[[^\]\n]*\]\((<[^>\n]+>|[^\s)]+)(?:\s+"[^"\n]*")?\)|<((?:https?:\/\/|mailto:)[^>\s]+)>/gi)) add(match[1]==='!'?'attach':'link',match[2]??match[3]);
+  for(const match of text.matchAll(/(!?)\[([^\]\n]*)\]\((<[^>\n]+>|[^\s)]+)(?:\s+"[^"\n]*")?\)|<((?:https?:\/\/|mailto:)[^>\s]+)>/gi)) add(match[1]==='!'||match[2]==='CalDAV attachment'?'attach':'link',match[3]??match[4]);
   return result;
 }
