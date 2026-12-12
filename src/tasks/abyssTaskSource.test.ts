@@ -361,7 +361,7 @@ describe('Project mutation',()=>{
     f.client.tasks.resolve=()=>Promise.resolve(success({type:'found' as const,task:current}));
     const moveTask=jest.fn(async()=>{current={...current,source:{path,line:2}};return {ok:true as const,receipt:{effects:'committed' as const,recovery:'none' as const}};});
     const update=jest.fn(async()=>{project={...project,fields:[{fieldId:'budget',state:'value',value:20}]};return {ok:true as const,receipt:{effects:'committed' as const,recovery:'none' as const}};});
-    f.client.projects={list:()=>Promise.resolve(success({...observation,items:[project]})),resolve:()=>Promise.resolve(success({type:'found' as const,project})),schema:()=>Promise.resolve(success({statuses:[],fields:[{id:'budget',kind:'field',type:'number',writable:true}]})),moveTask,update};
+    f.client.projects={list:()=>Promise.resolve(success({...observation,items:[project]})),resolve:()=>Promise.resolve(success({type:'found' as const,project,observation})),schema:()=>Promise.resolve(success({statuses:[],fields:[{id:'budget',kind:'field',type:'number',writable:true}]})),moveTask,update};
     const source=new AbyssTaskSource({getApi:()=>success(f.client)},()=>Promise.resolve('- [ ] Review'),true,'Test vault');
     const after=[{name:'refid',type:'text' as const,value:await projectRef('Test vault',path)},{name:'x-obsidian-project',type:'text' as const,value:JSON.stringify({fields:[{id:'budget',value:20}]})}];
     const result=await source.applyProject(mapAbyssTask(task,'- [ ] Review'),[],after);
