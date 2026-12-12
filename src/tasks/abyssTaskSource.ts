@@ -250,7 +250,7 @@ export class AbyssTaskSource {
       }while(cursor);
       if(!path)throw new Error('Remote project REFID is not a known local project');
       const resolveProject=async()=>{
-        const r=unwrap(await projects.resolve({path:path!}));
+        const r=unwrap(await projects.resolve({path}));
         if(r.type!=='found'||!r.project.target||!r.project.revision)throw new Error('Project target unavailable');
         return {...r.project,target:r.project.target,revision:r.project.revision};
       };

@@ -42,8 +42,8 @@ function valid(value:unknown,type:string):value is ProjectValue|null{
  * Missing fields only clear a previously synced writable value when the
  * remote payload explicitly contains a full fields array. */
 export function planProjectPatch(current:AbyssProject,schema:ProjectSchema,before?:readonly AbyssWireProperty[],after?:readonly AbyssWireProperty[]):ProjectPatch{
-  const old=data(before),next=data(after),patch:ProjectPatch={};
-  if(next.status&&JSON.stringify(next.status)!==JSON.stringify(current.status)){
+  const old=projectIdentity(before)===projectIdentity(after)?data(before):{},next=data(after),patch:ProjectPatch={};
+  if(next.status&&(next.status.state!==current.status.state||next.status.id!==('id' in current.status?current.status.id:undefined)||next.status.value!==('value' in current.status?current.status.value:undefined))){
     if(next.status.state==='absent')patch.statusId=null;
     else if(next.status.state==='configured'&&typeof next.status.id==='string'&&schema.statuses.some(s=>s.id===next.status?.id))patch.statusId=next.status.id;
     else throw new Error('Unwritable or unknown project status');

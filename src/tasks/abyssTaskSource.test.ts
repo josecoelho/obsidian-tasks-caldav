@@ -350,3 +350,23 @@ describe('native idempotent completion policies',()=>{
     await expect(f.source.setStatus(mapAbyssTask(task,'- [ ] Review'),'DONE',true)).rejects.toThrow('lacks original identity');
   });
 });
+
+describe('Project mutation',()=>{
+  it('moves a root to a known project and verifies writable field readback',async()=>{
+    const f=fixture();
+    const {projectRef}=await import('./abyssProjects');
+    const path='Projects/New.md';
+    let current={...task};
+    let project={target:'project',revision:'p1',path,name:'New',status:{state:'absent' as const},fields:[{fieldId:'budget',state:'value' as const,value:10}]};
+    f.client.tasks.resolve=()=>Promise.resolve(success({type:'found' as const,task:current}));
+    const moveTask=jest.fn(async()=>{current={...current,source:{path,line:2}};return {ok:true as const,receipt:{effects:'committed' as const,recovery:'none' as const}};});
+    const update=jest.fn(async()=>{project={...project,fields:[{fieldId:'budget',state:'value',value:20}]};return {ok:true as const,receipt:{effects:'committed' as const,recovery:'none' as const}};});
+    f.client.projects={list:()=>Promise.resolve(success({...observation,items:[project]})),resolve:()=>Promise.resolve(success({type:'found' as const,project})),schema:()=>Promise.resolve(success({statuses:[],fields:[{id:'budget',kind:'field',type:'number',writable:true}]})),moveTask,update};
+    const source=new AbyssTaskSource({getApi:()=>success(f.client)},()=>Promise.resolve('- [ ] Review'),true,'Test vault');
+    const after=[{name:'refid',value:await projectRef('Test vault',path)},{name:'x-obsidian-project',value:JSON.stringify({fields:[{id:'budget',value:20}]})}];
+    const result=await source.applyProject(mapAbyssTask(task,'- [ ] Review'),[],after);
+    expect(result.taskLocation.path).toBe(path);
+    expect(moveTask).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({fields:[{fieldId:'budget',value:20}]}));
+  });
+});
