@@ -435,6 +435,20 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
     verified.todo.removeAllProperties('x-obsidian-status-symbol');
     verified.todo.updatePropertyWithValue('x-obsidian-cancelled-date','2026-12-12');
     await putVtodo(calendarName,uid,verified.root.toString());
+    // A native dependency guard must be honored, not bypassed with raw status writes.
+    const blocked=await browser.executeObsidian(async ({app})=>(app as any).plugins.plugins['tasks-caldav-sync'].syncAllEngines(false));
+    expect(JSON.stringify(blocked.map((r:any)=>r.message))).toContain('DEPENDENCY_BLOCKED');
+    expect(await line()).not.toContain('❌');
+    await browser.executeObsidian(async ({app})=>{
+      await app.vault.process(app.vault.getAbstractFileByPath('Planning.md') as any,content=>content.replace('- [ ] Fork prerequisite A','- [x] Fork prerequisite A'));
+    });
+    await browser.waitUntil(async()=>browser.executeObsidian(async ({app})=>{
+      const acquired=(app as any).plugins.plugins['abyss-tasks'].getApi(1,{consumerId:'fork-acceptance'});
+      if(!acquired.ok)return false;
+      const client=acquired.value;
+      try{await client.ready();const result=await client.tasks.resolve({authoredId:'forkprereqa'});return result.ok&&result.value.type==='found'&&result.value.task.status==='done';}
+      finally{client.dispose();}
+    }),{timeout:15000,interval:200});
     await syncNow();
     expect(await line()).toContain('❌ 2026-12-12');
     await syncNow();
