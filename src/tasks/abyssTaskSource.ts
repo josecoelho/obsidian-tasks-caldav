@@ -235,7 +235,9 @@ export class AbyssTaskSource {
   private async findProjectPath(client:AbyssClient,ref:string):Promise<string>{
     const projects=client.projects;
     if(!projects?.list)throw new Error('Abyss project list unavailable');
-    let cursor:string|undefined,path:string|undefined;
+    for(let attempt=0;attempt<6;attempt++){
+      try{
+      let cursor:string|undefined,path:string|undefined;
       const seen=new Set<string>();let basis:Observation|undefined;
       do{
         const page=unwrap(await projects.list({limit:Math.min(100,client.info.limits.maxPageSize),...(cursor?{cursor}:{})}));
@@ -244,7 +246,13 @@ export class AbyssTaskSource {
         cursor=page.nextCursor;if(cursor&&seen.has(cursor))throw new Error('Repeated project cursor');if(cursor)seen.add(cursor);
       }while(cursor);
       if(!path)throw new Error('Remote project REFID is not a known local project');
-    return path;
+      return path;
+      }catch(error){
+        if(attempt===5||!(error instanceof Error)||!/INCOMPLETE_READ|STALE_CURSOR|Project list changed/.test(error.message))throw error;
+        await new Promise(resolve=>setTimeout(resolve,150));
+      }
+    }
+    throw new Error('Project list unavailable');
   }
 
   async projectDestination(after:AbyssWireProperty[]):Promise<string>{
@@ -264,9 +272,16 @@ export class AbyssTaskSource {
       if(!projects?.list||!projects.schema||!projects.update||!projects.moveTask)throw new Error('Abyss project mutation API unavailable');
       const path=await this.findProjectPath(client,ref);
       const resolveProject=async()=>{
-        const r=unwrap(await projects.resolve({path}));
-        if(r.type!=='found'||!r.project.target||!r.project.revision)throw new Error('Project target unavailable');
-        return {...r.project,target:r.project.target,revision:r.project.revision};
+        for(let attempt=0;attempt<6;attempt++){
+          const result=await projects.resolve({path});
+          if(result.ok&&result.value.type==='found'&&result.value.project.target&&result.value.project.revision){
+            const project=result.value.project;
+            return {...project,target:project.target!,revision:project.revision!};
+          }
+          if(!result.ok&&!['INCOMPLETE_READ','STALE_CURSOR','STALE_TARGET'].includes(result.error.code))unwrap(result);
+          if(attempt<5)await new Promise(resolve=>setTimeout(resolve,150));
+        }
+        throw new Error('Project target unavailable');
       };
       const resolveTask=async()=>{
         for(let attempt=0;attempt<6;attempt++){
