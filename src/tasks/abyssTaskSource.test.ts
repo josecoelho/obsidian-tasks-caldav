@@ -370,3 +370,30 @@ describe('Project mutation',()=>{
     expect(update).toHaveBeenCalledWith(expect.objectContaining({fields:[{fieldId:'budget',value:20}]}));
   });
 });
+
+describe('project destination lookup guards',()=>{
+  it('checks opt-in, missing identity and unavailable API',async()=>{
+    const f=fixture();
+    const {projectRef}=await import('./abyssProjects');
+    const after=[{name:'refid',type:'text' as const,value:await projectRef('Vault','Project.md')}];
+    await expect(f.source.projectDestination(after)).rejects.toThrow('opt-in');
+    const source=new AbyssTaskSource({getApi:()=>success(f.client)},()=>Promise.resolve(''),true,'Vault');
+    await expect(source.projectDestination([])).rejects.toThrow('identity missing');
+    await expect(source.projectDestination(after)).rejects.toThrow('list unavailable');
+    await expect(source.applyProject(mapAbyssTask(task,'- [ ] Review'),[],after)).rejects.toThrow('mutation API unavailable');
+  });
+  it('retries only transient project pagination and rejects unknown identities',async()=>{
+    const f=fixture();
+    const {projectRef}=await import('./abyssProjects');
+    const after=[{name:'refid',type:'text' as const,value:await projectRef('Vault','Project.md')}];
+    const list=jest.fn().mockResolvedValueOnce({ok:false,error:{code:'INCOMPLETE_READ',category:'test'}}).mockResolvedValue(success({...observation,items:[{path:'Project.md'}]}));
+    f.client.projects={list,resolve:()=>Promise.resolve(success({type:'not-found' as const,observation}))};
+    const source=new AbyssTaskSource({getApi:()=>success(f.client)},()=>Promise.resolve(''),true,'Vault');
+    await expect(source.projectDestination(after)).resolves.toBe('Project.md');
+    expect(list).toHaveBeenCalledTimes(2);
+    list.mockResolvedValue(success({...observation,items:[]}));
+    await expect(source.projectDestination(after)).rejects.toThrow('not a known local project');
+    list.mockResolvedValue(success({...observation,items:[],nextCursor:'again'}));
+    await expect(source.projectDestination(after)).rejects.toThrow('Repeated project cursor');
+  });
+});

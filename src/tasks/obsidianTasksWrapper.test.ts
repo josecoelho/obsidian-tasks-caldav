@@ -1090,3 +1090,70 @@ More content`;
 });
 
 
+
+describe('Abyss native entry and project write guards',()=>{
+    const comment=(value:string)=>({name:'comment',type:'text' as const,value});
+    const before=[comment('Old')],after=[comment('New')];
+    const raw='- [ ] Review 🆔 entry-1';
+    const make=()=> {
+        const task=createMockTask({id:'entry-1',abyssSource:true,abyssProjection:before,originalMarkdown:raw,taskLocation:{path:'test.md',_lineNumber:0}});
+        const wrapper=new ObsidianTasksWrapper(mockApp as unknown as App,'abyss',true);
+        const updated={...task,abyssProjection:after};
+        const source={listConsistent:(assemble:(items:ObsidianTask[])=>Promise<unknown>)=>assemble([task]),list:jest.fn().mockResolvedValue([updated]),projectDestination:jest.fn().mockResolvedValue('test.md'),applyProject:jest.fn().mockResolvedValue(updated),setDescription:jest.fn().mockResolvedValue(updated)};
+        (wrapper as unknown as {abyss:typeof source}).abyss=source;
+        mockApp.vault.getAbstractFileByPath.mockReturnValue(new MockTFile('test.md'));
+        const content=raw+'\n    - Old\n    - [ ] Child\n        - untouched';
+        mockApp.vault.read.mockResolvedValue(content);
+        let written='';
+        mockApp.vault.process.mockImplementation((_file:unknown,edit:(s:string)=>string)=>{written=edit(content);return Promise.resolve(written);});
+        return {wrapper,task,updated,source,content,written:()=>written};
+    };
+    it('patches only direct entries and retries a transient provider read',async()=>{
+        const f=make();
+        await f.wrapper.getAllTasksWithBody();
+        f.source.list.mockRejectedValueOnce(new Error('INCOMPLETE_READ'));
+        await expect(f.wrapper.applyAbyssNativeEntries(f.task,before,after)).resolves.toEqual(f.updated);
+        expect(f.written()).toBe(raw+'\n    - New\n    - [ ] Child\n        - untouched');
+        expect(f.source.list).toHaveBeenCalledTimes(2);
+    });
+    it('does not touch an unchanged entry or a task lacking stable identity',async()=>{
+        const f=make();
+        await expect(f.wrapper.applyAbyssNativeEntries(f.task,before,before)).resolves.toBe(f.task);
+        await expect(f.wrapper.applyAbyssNativeEntries({...f.task,id:''},before,after)).rejects.toThrow('stable task ID');
+        expect(f.source.list).not.toHaveBeenCalled();
+    });
+    it('rejects missing files, duplicate identities, and changed direct metadata',async()=>{
+        const f=make();
+        await f.wrapper.getAllTasksWithBody();
+        mockApp.vault.getAbstractFileByPath.mockReturnValueOnce(null);
+        await expect(f.wrapper.applyAbyssNativeEntries(f.task,before,after)).rejects.toThrow('source file missing');
+        mockApp.vault.process.mockImplementationOnce((_file:unknown,edit:(s:string)=>string)=>Promise.resolve(edit(f.content+'\n'+raw)));
+        await expect(f.wrapper.applyAbyssNativeEntries(f.task,before,after)).rejects.toThrow('Ambiguous');
+        mockApp.vault.process.mockImplementationOnce((_file:unknown,edit:(s:string)=>string)=>Promise.resolve(edit(f.content.replace('Old','Concurrent edit'))));
+        await expect(f.wrapper.applyAbyssNativeEntries(f.task,before,after)).rejects.toThrow('snapshot');
+        expect(f.source.list).not.toHaveBeenCalled();
+    });
+    it('rejects unverifiable readback without repeating the write',async()=>{
+        const f=make();
+        await f.wrapper.getAllTasksWithBody();
+        f.source.list.mockResolvedValue([f.task]);
+        mockApp.vault.process.mockClear();
+        await expect(f.wrapper.applyAbyssNativeEntries(f.task,before,after)).rejects.toThrow('readback differs');
+        expect(mockApp.vault.process).toHaveBeenCalledTimes(1);
+    });
+    it('checks project existence and delegates native edits only when active',async()=>{
+        const f=make();
+        expect(f.wrapper.allowsAbyssProjectImport()).toBe(true);
+        await expect(f.wrapper.abyssProjectDestination([])).resolves.toBe('test.md');
+        await expect(f.wrapper.applyAbyssProject(f.task,[],[])).resolves.toEqual(f.updated);
+        await expect(f.wrapper.setAbyssDescription(f.task,'body')).resolves.toEqual(f.updated);
+        mockApp.vault.getAbstractFileByPath.mockReturnValueOnce(null);
+        await expect(f.wrapper.abyssProjectDestination([])).rejects.toThrow('note missing');
+        const inactive=new ObsidianTasksWrapper(mockApp as unknown as App);
+        expect(inactive.allowsAbyssProjectImport()).toBe(false);
+        await expect(inactive.abyssProjectDestination([])).rejects.toThrow('not active');
+        await expect(inactive.applyAbyssProject(f.task,[],[])).rejects.toThrow('not active');
+        await expect(inactive.setAbyssDescription(f.task,'body')).rejects.toThrow('not active');
+        await expect(inactive.applyAbyssNativeEntries(f.task,before,after)).rejects.toThrow('not active');
+    });
+});

@@ -666,3 +666,55 @@ describe('ObsidianAdapter', () => {
     });
   });
 });
+
+describe('Abyss native sync integration',()=>{
+  const ref={name:'refid',type:'text' as const,value:'urn:obsidian-project:'+'a'.repeat(64)};
+  const project=(name:string)=>[ref,{name:'x-obsidian-project',type:'text' as const,value:JSON.stringify({name})}];
+  const comment=(value:string)=>({name:'comment',type:'text' as const,value});
+  const local=makeTask({id:'a',abyssSource:true,abyssProjection:[comment('Old')],abyssDescription:'Original',abyssProjectImport:true});
+  const make=()=>{
+    const methods={...dummyWrapper,allowsAbyssProjectImport:jest.fn().mockReturnValue(true),usesAbyss:jest.fn().mockReturnValue(true),abyssProjectDestination:jest.fn().mockResolvedValue('Project.md'),applyAbyssProject:jest.fn().mockResolvedValue({...local,taskLocation:{path:'Project.md'}}),createTask:jest.fn().mockResolvedValue(undefined),updateTaskInVault:jest.fn().mockResolvedValue(undefined),applyAbyssNativeEntries:jest.fn().mockResolvedValue(local),setAbyssDescription:jest.fn().mockResolvedValue(local),applyAbyssStatus:jest.fn().mockResolvedValue({task:local}),stampTaskId:jest.fn().mockResolvedValue(undefined)};
+    const adapter=new ObsidianAdapter(methods as unknown as ObsidianTasksWrapper,defaultSettings);
+    const [base]=adapter.normalize([withBody(local,'Original')],t=>t.id);
+    return {adapter,methods,base};
+  };
+  it('creates a pulled task in a resolved project with native metadata',async()=>{
+    const {adapter,methods,base}=make();
+    const desired=[...project('A'),comment('New'),{name:'link',type:'uri' as const,value:'https://example.org/'}];
+    await adapter.applyChanges([{type:'create',task:{...base,uid:'new',abyssProjection:desired}}]);
+    expect(methods.createTask).toHaveBeenCalledWith(expect.stringContaining('    - New'),'Project.md',undefined);
+    expect(methods.createTask).toHaveBeenCalledWith(expect.stringContaining('CalDAV reference'),'Project.md',undefined);
+    expect(methods.applyAbyssProject).toHaveBeenCalledWith(expect.objectContaining({id:'new'}),[],desired);
+  });
+  it('rejects conflicting project metadata before a write',async()=>{
+    const {adapter,methods,base}=make();
+    await expect(adapter.applyChanges([{type:'create',task:{...base,uid:'one',abyssProjection:project('A')}},{type:'create',task:{...base,uid:'two',abyssProjection:project('B')}}])).rejects.toThrow('Conflicting remote metadata');
+    expect(methods.createTask).not.toHaveBeenCalled();
+  });
+  it('rejects a project destination inconsistent with the parent note',async()=>{
+    const {adapter,base}=make();
+    await expect(adapter.applyChanges([{type:'create',task:{...base,uid:'new',parentUid:'a',abyssProjection:project('A')}}])).rejects.toThrow('destinations differ');
+  });
+  it('imports native edits and preserves the original task details when writing the header',async()=>{
+    const {adapter,methods,base}=make();
+    const desired=[...project('A'),comment('New'),{name:'link',type:'uri' as const,value:'https://example.org/'}];
+    await adapter.applyChanges([{type:'update',task:{...base,body:'Changed',abyssProjection:desired},previousVersion:base}]);
+    expect(methods.applyAbyssNativeEntries).toHaveBeenCalledWith(local,local.abyssProjection,desired);
+    expect(methods.setAbyssDescription).toHaveBeenCalledWith(local,expect.stringContaining('CalDAV reference'));
+    expect(methods.updateTaskInVault).toHaveBeenCalledWith(local,expect.any(String),true);
+    expect(methods.applyAbyssProject).toHaveBeenCalledWith(local,base.abyssProjection,desired);
+  });
+  it('stamps a new native recurring occurrence and remaps only date-bumped tasks',async()=>{
+    const {adapter,methods,base}=make();
+    methods.applyAbyssStatus.mockResolvedValue({nextTask:{...local,id:''}});
+    const result=await adapter.applyChanges([{type:'complete',task:base}]);
+    expect(methods.stampTaskId).toHaveBeenCalledTimes(1);
+    expect(result.completionRemappings).toEqual([{oldTaskId:'a',newTaskId:expect.any(String)}]);
+  });
+  it('fails closed after an identity-changing status update',async()=>{
+    const {adapter,methods,base}=make();
+    methods.applyAbyssStatus.mockResolvedValue({});
+    await expect(adapter.applyChanges([{type:'update',task:{...base,status:'CANCELLED'}}])).rejects.toThrow('changed task identity');
+    expect(methods.updateTaskInVault).not.toHaveBeenCalled();
+  });
+});
