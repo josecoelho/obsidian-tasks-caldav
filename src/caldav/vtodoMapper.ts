@@ -114,7 +114,7 @@ export class VTODOMapper {
     }
 
     this.applyStatus(vtodo, task.status, isUpdate);
-    this.applyProjection(vtodo,task.abyssProjection,task.managedProjectionBefore);
+    this.applyProjection(vtodo,task.abyssProjection,task.managedProjectionBefore,task.abyssProjectImport===true);
     if (task.abyssStatusSymbol !== undefined) this.setOrRemove(vtodo, 'x-obsidian-status-symbol', encodeAbyssSymbol(task.abyssStatusSymbol));
     // DUE and DTSTART carry the plugin's date-only values; DTSTART is the
     // scheduled date (⏳) that CalDAV clients plan by. The start date (🛫) has
@@ -229,12 +229,12 @@ export class VTODOMapper {
     }
     return {name,type:name==='link'||name==='attach'?'uri':'text',value,...(p.getParameter('x-obsidian-timestamp')?{timestamp:String(p.getParameter('x-obsidian-timestamp'))}:{})};
   }
-  private applyProjection(vtodo: ICAL.Component, values?: AbyssWireProperty[], baseline?: AbyssWireProperty[]): void {
+  private applyProjection(vtodo: ICAL.Component, values?: AbyssWireProperty[], baseline?: AbyssWireProperty[], projectImport=false): void {
     if(values===undefined)return;
     // Unmarked native values are adopted only after a successful baseline.
     // Unknown or unrelated foreign values/parameters remain untouched.
     const remaining=values.slice();
-    const previous=[...syncProjectionEntries(baseline),...projectEntries(baseline)];
+    const previous=[...syncProjectionEntries(baseline),...(projectImport?projectEntries(baseline):[])];
     for(const name of this.projectionNames) for(const prop of vtodo.getAllProperties(name)) {
       if(prop.getParameter('x-obsidian-managed')==='TRUE'){vtodo.removeProperty(prop);continue;}
       const value=this.projectionValue(name,prop);

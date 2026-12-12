@@ -135,6 +135,12 @@ export class ObsidianTasksWrapper {
     }
 
     allowsAbyssProjectImport():boolean{return !!this.abyss&&this.includeProjectFields;}
+    async abyssProjectDestination(after:AbyssWireProperty[]):Promise<string>{
+        if(!this.abyss)throw new Error('Abyss source is not active');
+        const path=await this.abyss.projectDestination(after);
+        if(!(this.app.vault.getAbstractFileByPath(path) instanceof TFile))throw new Error('Known project note missing');
+        return path;
+    }
     async applyAbyssProject(task:ObsidianTask,before:AbyssWireProperty[],after:AbyssWireProperty[]):Promise<ObsidianTask>{
         if(!this.abyss)throw new Error('Abyss source is not active');
         return this.abyss.applyProject(task,before,after);

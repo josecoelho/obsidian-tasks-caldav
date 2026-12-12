@@ -184,6 +184,7 @@ export class ObsidianAdapter {
 		// used by the create and update cases; the complete case delegates serialisation to obsidian-tasks
 		const { format, globalFilter } = await this.wrapper.getTasksPluginConfig();
 		const references = new Map(this.tasksById);
+		const projectDestinations=new Map<string,string>();
 		if(this.wrapper.allowsAbyssProjectImport?.()){
 			const projects=new Map<string,string>();
 			for(const change of changes){
@@ -196,6 +197,7 @@ export class ObsidianAdapter {
 				const sig=projectSignature(desired);
 				if(projects.has(id)&&projects.get(id)!==sig)throw new Error('Conflicting remote metadata for one project');
 				projects.set(id,sig);
+				if(change.type==='create')projectDestinations.set(change.task.uid,await this.wrapper.abyssProjectDestination(desired??[]));
 			}
 		}
 		for (const change of this.orderCreatesParentFirst(changes)) {
@@ -224,15 +226,21 @@ export class ObsidianAdapter {
 							const rows=nativeEntries(change.task.abyssProjection).flatMap(p=>nativeEntryRows(p).map(r=>'    '+r));
 							markdown=[head,...body,...rows].join('\n');
 						}
+						const projectPath=projectDestinations.get(change.task.uid);
+						if(projectPath&&parent&&parent.taskLocation.path!==projectPath)throw new Error('Remote parent and project destinations differ');
 						if (parent) await this.wrapper.insertSubtask(parent, markdown);
-						else await this.wrapper.createTask(markdown, this.settings.newTasksDestination, this.settings.newTasksSection);
+						else await this.wrapper.createTask(markdown, projectPath??this.settings.newTasksDestination, projectPath?undefined:this.settings.newTasksSection);
 						// The Tasks cache need not refresh during a batch. A stable ID
 						// and file path suffice to locate a freshly written parent.
 						references.set(change.task.uid, {
 							id: change.task.uid,
 							originalMarkdown: markdown.split('\n')[0],
-							taskLocation: { path: parent?.taskLocation.path ?? this.settings.newTasksDestination },
+							taskLocation: { path: parent?.taskLocation.path ?? projectPath ?? this.settings.newTasksDestination },
 						} as ObsidianTask);
+						if(projectPath){
+							const verified=await this.wrapper.applyAbyssProject(references.get(change.task.uid)!,[],change.task.abyssProjection??[]);
+							references.set(change.task.uid,verified);
+						}
 						break;
 					}
 

@@ -16,6 +16,6 @@ done
 case "${1:-core}" in
   core) npm run test:core ;;
   live) node scripts/prepare-wdio-vault.mjs
-    FORK_TEST_SOURCE=abyss xvfb-run -a npx --no-install wdio run wdio.fork-acceptance.conf.mts ;;
+    FORK_TEST_SOURCE="${FORK_TEST_SOURCE:-abyss}" xvfb-run -a npx --no-install wdio run wdio.fork-acceptance.conf.mts ;;
   *) exit 2 ;;
 esac

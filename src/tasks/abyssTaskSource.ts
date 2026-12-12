@@ -232,6 +232,28 @@ export class AbyssTaskSource {
     return {source: {path: task.taskLocation.path, line: task.taskLocation._lineNumber}};
   }
 
+  private async findProjectPath(client:AbyssClient,ref:string):Promise<string>{
+    const list=client.projects?.list;
+    if(!list)throw new Error('Abyss project list unavailable');
+    let cursor:string|undefined,path:string|undefined;
+      const seen=new Set<string>();let basis:Observation|undefined;
+      do{
+        const page=unwrap(await list({limit:Math.min(100,client.info.limits.maxPageSize),...(cursor?{cursor}:{})}));
+        if(basis&&!sameObservation(basis,page))throw new Error('Project list changed during import');basis=page;
+        for(const item of page.items)if(await projectRef(this.vaultName,item.path)===ref){if(path&&path!==item.path)throw new Error('Ambiguous project identity');path=item.path;}
+        cursor=page.nextCursor;if(cursor&&seen.has(cursor))throw new Error('Repeated project cursor');if(cursor)seen.add(cursor);
+      }while(cursor);
+      if(!path)throw new Error('Remote project REFID is not a known local project');
+    return path;
+  }
+
+  async projectDestination(after:AbyssWireProperty[]):Promise<string>{
+    if(!this.includeProjectFields)throw new Error('Project import requires opt-in');
+    const ref=projectIdentity(after);
+    if(!ref)throw new Error('Project identity missing');
+    return this.withClient(client=>this.findProjectPath(client,ref));
+  }
+
   /** Native project move/update only for an explicitly opted-in, resolved project. */
   async applyProject(task:ObsidianTask,before:AbyssWireProperty[],after:AbyssWireProperty[]):Promise<ObsidianTask>{
     if(!this.includeProjectFields||!task.id)throw new Error('Project import requires opt-in and stable task identity');
@@ -240,23 +262,21 @@ export class AbyssTaskSource {
     return this.withClient(async client=>{
       const projects=client.projects;
       if(!projects?.list||!projects.schema||!projects.update||!projects.moveTask)throw new Error('Abyss project mutation API unavailable');
-      let cursor:string|undefined,path:string|undefined;
-      const seen=new Set<string>();let basis:Observation|undefined;
-      do{
-        const page=unwrap(await projects.list({limit:Math.min(100,client.info.limits.maxPageSize),...(cursor?{cursor}:{})}));
-        if(basis&&!sameObservation(basis,page))throw new Error('Project list changed during import');basis=page;
-        for(const item of page.items)if(await projectRef(this.vaultName,item.path)===ref){if(path&&path!==item.path)throw new Error('Ambiguous project identity');path=item.path;}
-        cursor=page.nextCursor;if(cursor&&seen.has(cursor))throw new Error('Repeated project cursor');if(cursor)seen.add(cursor);
-      }while(cursor);
-      if(!path)throw new Error('Remote project REFID is not a known local project');
+      const path=await this.findProjectPath(client,ref);
       const resolveProject=async()=>{
         const r=unwrap(await projects.resolve({path}));
         if(r.type!=='found'||!r.project.target||!r.project.revision)throw new Error('Project target unavailable');
         return {...r.project,target:r.project.target,revision:r.project.revision};
       };
       const resolveTask=async()=>{
-        const r=unwrap(await client.tasks.resolve({authoredId:task.id}));
-        if(r.type!=='found')throw new Error('Project task identity unavailable');return r.task;
+        for(let attempt=0;attempt<6;attempt++){
+          const result=await client.tasks.resolve({authoredId:task.id});
+          if(result.ok&&result.value.type==='found')return result.value.task;
+          if(result.ok&&result.value.type==='ambiguous')throw new Error('Ambiguous project task identity');
+          if(!result.ok&&!['INCOMPLETE_READ','STALE_CURSOR','STALE_TARGET'].includes(result.error.code))unwrap(result);
+          if(attempt<5)await new Promise(resolve=>setTimeout(resolve,150));
+        }
+        throw new Error('Project task identity unavailable');
       };
       const request=()=>({requestId:crypto.randomUUID(),expiresAt:Date.now()+Math.min(60000,client.info.limits.maxRequestWindowMs)});
       const check=(r:MutationResult)=>{if(!r.ok||!['committed','unchanged'].includes(r.receipt.effects)||!['none','reread'].includes(r.receipt.recovery))throw new Error('Project mutation requires reconciliation');};
