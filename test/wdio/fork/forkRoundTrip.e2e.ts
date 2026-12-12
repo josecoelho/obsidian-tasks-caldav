@@ -300,17 +300,26 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
         if(!ready.ok)throw new Error(JSON.stringify(ready));
         const make=async(name:string)=>{
           const created=await client.projects.create({name,requestId:crypto.randomUUID(),expiresAt:Date.now()+10000});
-          if(!created.ok||!created.receipt.project)throw new Error('Project create: '+JSON.stringify(created));
-          const project=await client.projects.get(created.receipt.project.target);
-          if(!project.ok)throw new Error(JSON.stringify(project));
-          return project.value;
+          // Creation can commit before the project index can disclose its new target.
+          // Reconcile by read-only observation, never replay the write.
+          if(!created.ok&&created.effects!=='committed')return {error:JSON.stringify(created)};
+          for(let attempt=0;attempt<30;attempt++){
+            const listed=await client.projects.list({limit:100});
+            const found=listed.ok&&listed.value.items.find((p:any)=>p.name===name);
+            if(found)return found;
+            await new Promise(resolve=>setTimeout(resolve,200));
+          }
+          return {error:'Committed project not disclosed: '+name};
         };
         const first=await make('Fork project Alpha');
+        if(first.error)return {error:first.error};
         const second=await make('Fork project Beta');
+        if(second.error)return {error:second.error};
         await app.vault.append(app.vault.getAbstractFileByPath(first.path) as any,'\n- [ ] Fork project move #sync');
         return {first:first.path,second:second.path,secondName:second.name,vault:app.vault.getName(),status:second.status};
       }finally{client.dispose();}
     });
+    if(data.error)throw new Error(data.error);
     await waitForProvider('Fork project move');
     await syncNow();
     const row=(await serverTasks(calendarName)).find(x=>x.todo.getFirstPropertyValue('summary')==='Fork project move')!;
