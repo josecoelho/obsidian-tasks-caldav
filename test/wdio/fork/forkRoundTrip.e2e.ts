@@ -404,14 +404,14 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
     expect(row.todo.getFirstPropertyValue('dtstart')?.toString()).toBe('2026-12-14');
     expect(row.todo.getFirstPropertyValue('x-obsidian-dtstart-role')).toBe('START');
     expect(row.todo.getFirstPropertyValue('x-obsidian-scheduled-date')).toBe('2026-12-15');
-    expect(row.todo.getFirstPropertyValue('created')?.toString()).toContain('2026-12-01');
+    expect(row.todo.getFirstPropertyValue('created')?.toString()).toBe(new Date(2026,11,1,12).toISOString().replace('.000Z','Z'));
     expect(row.todo.getFirstPropertyValue('due')?.toString()).toBe('2026-12-16');
     expect(row.todo.getFirstPropertyValue('x-obsidian-time')).toBe('09:30');
     expect(row.todo.getFirstPropertyValue('estimated-duration')).toBe('PT45M');
     row.todo.updatePropertyWithValue('dtstart',ICAL.Time.fromDateString('2026-12-17'));
     row.todo.updatePropertyWithValue('x-obsidian-scheduled-date','2026-12-18');
     row.todo.updatePropertyWithValue('due',ICAL.Time.fromDateString('2026-12-19'));
-    row.todo.updatePropertyWithValue('created',ICAL.Time.fromString('2026-12-02T12:00:00Z'));
+    row.todo.updatePropertyWithValue('created',ICAL.Time.fromJSDate(new Date(2026,11,2,12),true));
     row.todo.updatePropertyWithValue('status','IN-PROCESS');
     row.todo.removeAllProperties('x-obsidian-status-symbol');
     row.todo.updatePropertyWithValue('percent-complete',35);
