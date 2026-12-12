@@ -397,3 +397,24 @@ describe('project destination lookup guards',()=>{
     await expect(source.projectDestination(after)).rejects.toThrow('Repeated project cursor');
   });
 });
+
+describe('safe status retry after an unchanged native receipt',()=>{
+  it('rereads a fresh revision before retrying a proven unchanged completion',async()=>{
+    const f=fixture();
+    let revision='r1',done=false;
+    f.client.tasks.resolve=()=>Promise.resolve(success({type:'found' as const,task:{...task,revision,status:done?'done' as const:'open' as const,statusSymbol:done?'x':' '}}));
+    const complete=jest.fn().mockImplementationOnce(()=>{revision='r2';return Promise.resolve({ok:false,error:{code:'INCOMPLETE_READ'},effects:'unchanged',recovery:'reread'});}).mockImplementation(()=>{done=true;return Promise.resolve({ok:true,receipt:{effects:'committed',recovery:'none',original:{state:'retained'}}});});
+    f.client.tasks.complete=complete;
+    await expect(f.source.setStatus(mapAbyssTask(task,'- [ ] Review'),'DONE',true)).resolves.toMatchObject({originalState:'retained',task:{isDone:true}});
+    expect(complete).toHaveBeenCalledTimes(2);
+    expect(complete).toHaveBeenNthCalledWith(1,expect.objectContaining({expectedRevision:'r1'}));
+    expect(complete).toHaveBeenNthCalledWith(2,expect.objectContaining({expectedRevision:'r2'}));
+  });
+  it.each(['partial','committed','unknown'])('does not replay a %s completion even if the provider asks for a reread',async effects=>{
+    const f=fixture();
+    const complete=jest.fn().mockResolvedValue({ok:false,error:{code:'INCOMPLETE_READ'},effects,recovery:'reread'});
+    f.client.tasks.complete=complete;
+    await expect(f.source.setStatus(mapAbyssTask(task,'- [ ] Review'),'DONE',true)).rejects.toThrow('INCOMPLETE_READ');
+    expect(complete).toHaveBeenCalledTimes(1);
+  });
+});

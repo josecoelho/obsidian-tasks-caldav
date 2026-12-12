@@ -339,7 +339,16 @@ export class AbyssTaskSource {
 
   async setStatus(task: ObsidianTask, desired: TaskStatus, recurringCompletion = false, preferred?: string | null): Promise<{task?: ObsidianTask; nextId?: string; nextTask?: ObsidianTask; originalState?: 'retained'|'removed'}> {
     return this.withClient(async client => {
-      const resolved = unwrap(await client.tasks.resolve(this.selector(task)));
+      const readCurrent=async()=>{
+        for(let attempt=0;attempt<6;attempt++){
+          const result=await client.tasks.resolve(this.selector(task));
+          if(result.ok||attempt===5||!['INCOMPLETE_READ','STALE_TARGET'].includes(result.error.code))return unwrap(result);
+          await new Promise(resolve=>setTimeout(resolve,150));
+        }
+        throw new Error('Abyss status read unavailable');
+      };
+      for(let attempt=0;attempt<4;attempt++){
+      const resolved = await readCurrent();
       if (resolved.type !== 'found') throw new Error('Abyss task resolution: ' + resolved.type);
       const current = resolved.task;
       const targetStatus = desiredStatus(desired);
@@ -359,7 +368,16 @@ export class AbyssTaskSource {
         if (sameStatus && symbol === current.statusSymbol) return {task: mapAbyssTask(current, await this.readLine(current.source.path, current.source.line))};
         result = await client.tasks.setStatus({...input, symbol});
       }
-      if (!result.ok) throw new Error('Abyss mutation: ' + result.error.code + ' (' + result.effects + ', ' + result.recovery + ')');
+      if (!result.ok) {
+        // A new request is safe only after the provider proves zero effects.
+        // Never retry a committed, partial or uncertain completion, or a
+        // dependency denial. Resolve the stable authored identity again.
+        if(task.id&&attempt<3&&result.effects==='unchanged'&&result.recovery==='reread'&&['INCOMPLETE_READ','STALE_TARGET'].includes(result.error.code)){
+          await new Promise(resolve=>setTimeout(resolve,150));
+          continue;
+        }
+        throw new Error('Abyss mutation: ' + result.error.code + ' (' + result.effects + ', ' + result.recovery + ')');
+      }
       if (result.receipt.effects !== 'committed' && result.receipt.effects !== 'unchanged') {
         throw new Error('Abyss status mutation requires reconciliation: ' + result.receipt.effects);
       }
@@ -380,17 +398,19 @@ export class AbyssTaskSource {
       if (recurringCompletion) {
         if (originalState === 'removed') return {originalState};
         if (originalState === 'retained') {
-          const retained = unwrap(await client.tasks.resolve(this.selector(task)));
+          const retained = await readCurrent();
           if (retained.type !== 'found' || !matchesStatus(retained.task.status,targetStatus)) throw new Error('Abyss completion retained task cannot be read back');
           return {originalState,task:mapAbyssTask(retained.task,await this.readLine(retained.task.source.path,retained.task.source.line))};
         }
         return {};
       }
-      const after = unwrap(await client.tasks.resolve(this.selector(task)));
+      const after = await readCurrent();
       if (after.type !== 'found' || !matchesStatus(after.task.status, targetStatus)) {
         throw new Error('Abyss status committed but requested status cannot be read back');
       }
       return {task: mapAbyssTask(after.task, await this.readLine(after.task.source.path, after.task.source.line))};
+      }
+      throw new Error('Abyss status mutation retry exhausted');
     });
   }
 }
