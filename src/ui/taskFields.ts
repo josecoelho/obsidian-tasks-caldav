@@ -11,7 +11,7 @@ const labels: Partial<Record<keyof CommonTask,string>> = {
   statusSymbol:'Local status symbol', abyssStatusSymbol:'Exact Abyss status',
   parentUid:'Parent', dependencyUids:'Dependencies', dependsOn:'Local prerequisite IDs',
   caldavId:'Calendar UID', caldavParentId:'Calendar parent UID', caldavDependencyIds:'Calendar dependency UIDs',
-  body:'Notes', obsidianUrl:'Generated link', obsidianLinkPlacement:'Link placement',
+  body:'Notes', linkedContext:'Referenced context (read-only)', obsidianUrl:'Generated link', obsidianLinkPlacement:'Link placement',
   obsidianLinkFormat:'Link format', calendarLink:'Observed URL / description link',
   abyssProjection:'Additional properties', wireData:'Raw VTODO',
 };
