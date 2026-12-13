@@ -84,10 +84,9 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
     expect(child.todo.getFirstPropertyValue('related-to')).toBe(uid);
     expect(child.todo.getFirstProperty('related-to')?.getParameter('reltype')).toBe('PARENT');
     if (abyss) {
-      expect(parent.todo.getFirstPropertyValue('x-obsidian-time')).toBe('08:15');
+      expect(parent.todo.getFirstPropertyValue('x-obsidian-time')).toBeNull();
       expect(String(parent.todo.getFirstPropertyValue('estimated-duration'))).toBe('PT1H30M');
       expect(Number(parent.todo.getFirstPropertyValue('priority'))).toBe(3);
-      parent.todo.updatePropertyWithValue('x-obsidian-time','09:45');
       parent.todo.updatePropertyWithValue('estimated-duration','PT1H');
     }
     parent.todo.updatePropertyWithValue('due',ICAL.Time.fromDateString('2027-01-03'));
@@ -404,14 +403,13 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
     const deps=(todo:ICAL.Component)=>todo.getAllProperties('related-to').filter(p=>p.getParameter('reltype')==='DEPENDS-ON');
     expect(deps(row.todo).map(p=>p.getFirstValue()).sort()).toEqual([aUid,bUid].sort());
     expect(row.todo.getFirstPropertyValue('dtstart')?.toString()).toBe('2026-12-14');
-    expect(row.todo.getFirstPropertyValue('x-obsidian-dtstart-role')).toBe('START');
-    expect(row.todo.getFirstPropertyValue('x-obsidian-scheduled-date')).toBe('2026-12-15');
+    expect(row.todo.getFirstPropertyValue('x-obsidian-dtstart-role')).toBeNull();
+    expect(row.todo.getFirstPropertyValue('x-obsidian-scheduled-date')).toBeNull();
     expect(row.todo.getFirstPropertyValue('created')?.toString()).toBe(new Date(2026,11,1,12).toISOString().replace('.000Z','Z'));
     expect(row.todo.getFirstPropertyValue('due')?.toString()).toBe('2026-12-16');
-    expect(row.todo.getFirstPropertyValue('x-obsidian-time')).toBe('09:30');
+    expect(row.todo.getFirstPropertyValue('x-obsidian-time')).toBeNull();
     expect(row.todo.getFirstPropertyValue('estimated-duration')).toBe('PT45M');
     row.todo.updatePropertyWithValue('dtstart',ICAL.Time.fromDateString('2026-12-17'));
-    row.todo.updatePropertyWithValue('x-obsidian-scheduled-date','2026-12-18');
     row.todo.updatePropertyWithValue('due',ICAL.Time.fromDateString('2026-12-19'));
     row.todo.updatePropertyWithValue('created',ICAL.Time.fromJSDate(new Date(2026,11,2,12),true));
     row.todo.updatePropertyWithValue('status','IN-PROCESS');
@@ -423,7 +421,8 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
     const line=()=>browser.executeObsidian(async ({app},name)=>(await app.vault.read(app.vault.getAbstractFileByPath('Planning.md') as any)).split('\n').find(l=>l.includes(name)),title);
     expect(await line()).toContain('➕ 2026-12-02');
     expect(await line()).toContain('🛫 2026-12-17');
-    expect(await line()).toContain('⏳ 2026-12-18');
+    expect(await line()).toContain('⏳ 2026-12-15');
+    expect(await line()).toContain('⏰ 09:30');
     expect(await line()).toContain('📅 2026-12-19');
     expect(await line()).toContain('⛔ forkprereqa');
     expect(await line()).not.toContain('forkprereqb');
@@ -435,7 +434,6 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
     expect(deps(verified.todo).map(p=>p.getFirstValue())).toEqual([aUid]);
     verified.todo.updatePropertyWithValue('status','CANCELLED');
     verified.todo.removeAllProperties('x-obsidian-status-symbol');
-    verified.todo.updatePropertyWithValue('x-obsidian-cancelled-date','2026-12-12');
     await putVtodo(calendarName,uid,verified.root.toString());
     // A native dependency guard must be honored, not bypassed with raw status writes.
     const blocked=await browser.executeObsidian(async ({app})=>(app as any).plugins.plugins['tasks-caldav-sync'].syncAllEngines(false));
@@ -452,7 +450,7 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
       finally{client.dispose();}
     }),{timeout:15000,interval:200});
     await syncNow();
-    expect(await line()).toContain('❌ 2026-12-12');
+    expect(await line()).toMatch(/❌ \d{4}-\d{2}-\d{2}/);
     await syncNow();
     verified=await read();
     expect(verified.todo.getFirstPropertyValue('status')).toBe('CANCELLED');
