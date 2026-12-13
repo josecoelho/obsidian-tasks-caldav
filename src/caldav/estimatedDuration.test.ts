@@ -19,11 +19,11 @@ describe('RFC 10051 estimated duration', () => {
     expect(todo(data).hasProperty('duration')).toBe(false);
     expect(read(m,data).durationMinutes).toBe(90);
   });
-  it('prefers standard estimate, reads old extension and old DURATION', () => {
+  it('reads only standard estimate; never mistakes deadline duration for effort', () => {
     const data = m.taskToVTODO({...base,scheduledDate:'2027-01-02'},'server');
     const legacy = data.replace('END:VTODO','X-OBSIDIAN-DURATION:45\r\nDURATION:P1D\r\nEND:VTODO');
-    expect(read(m,legacy).durationMinutes).toBe(45);
-    expect(read(m,legacy.replace('X-OBSIDIAN-DURATION:45\r\n','')).durationMinutes).toBe(1440);
+    expect(read(m,legacy).durationMinutes).toBeNull();
+    expect(read(m,legacy.replace('X-OBSIDIAN-DURATION:45\r\n','')).durationMinutes).toBeNull();
     expect(read(m,legacy.replace('END:VTODO','ESTIMATED-DURATION:PT2H\r\nEND:VTODO')).durationMinutes).toBe(120);
   });
   it('preserves independent deadline duration when clearing managed effort', () => {
