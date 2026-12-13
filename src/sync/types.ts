@@ -42,6 +42,10 @@ export interface CommonTask {
   completionPolicyExplicit?: boolean;
   /** Outbound native Abyss metadata, never used to overwrite a local task. */
   abyssProjection?: AbyssWireProperty[];
+  /** Local timer entries for diagnostics only, never sent or persisted. */
+  localTimerProjection?: AbyssWireProperty[];
+  /** Server has our old timer fields, eligible for explicit cleanup. */
+  legacyTimerProjection?: boolean;
   /** Local opt-in to inbound native project metadata; never persisted. */
   abyssProjectImport?:boolean;
   /** Baseline native entries a write may replace; never persisted. */
