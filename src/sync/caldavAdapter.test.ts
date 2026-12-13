@@ -556,10 +556,9 @@ describe('CalDAVAdapter', () => {
         expect(vtodoData).not.toContain('RRULE');
       });
 
-      it('skips when VTODO not found on server', async () => {
+      it('rejects completion when VTODO not found on server', async () => {
         const mockFetchVTODOByUID = jest.fn().mockResolvedValue(null);
         const mockUpdateVTODO = jest.fn();
-        const consoleSpy = jest.spyOn(console, 'error').mockImplementation();
         const mockClient: CalDAVClient = {
           connect: jest.fn(),
           fetchVTODOs: jest.fn(),
@@ -584,16 +583,13 @@ describe('CalDAVAdapter', () => {
           body: '',
         };
 
-        await testAdapter.applyChanges(
+        await expect(testAdapter.applyChanges(
           [{ type: 'complete', task }],
           emptyIdMapping,
-        );
+        )).rejects.toThrow('Calendar task missing during completion');
 
         expect(mockUpdateVTODO).not.toHaveBeenCalled();
-        expect(consoleSpy).toHaveBeenCalledWith(
-          expect.stringContaining('not found for complete'),
-        );
-        consoleSpy.mockRestore();
+        expect(testAdapter.getLastSent()).toEqual([]);
       });
     });
   });
