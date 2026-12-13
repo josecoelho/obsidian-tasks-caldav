@@ -486,4 +486,65 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
     expect(lines[0]).toContain('when done');
     expect(lines[0]).toContain('2027-01-04');
   });
+
+  it('creates exactly one next occurrence after a same-day completion-relative alarm-free task',async function(){
+    if(!abyss)this.skip();
+    const title='Fork completion relative';
+    const old=(await serverTasks(calendarName)).find(x=>x.todo.getFirstPropertyValue('summary')===title)!;
+    const uid=String(old.todo.getFirstPropertyValue('uid'));
+    old.todo.updatePropertyWithValue('status','COMPLETED');
+    old.todo.updatePropertyWithValue('completed',ICAL.Time.fromJSDate(new Date(),true));
+    await putVtodo(calendarName,uid,old.root.toString());
+    await syncNow();await syncNow();await syncNow();
+    const lines=await browser.executeObsidian(async ({app},name)=>(await app.vault.read(app.vault.getAbstractFileByPath('CompletionRelative.md') as any)).split('\n').filter(l=>l.includes(name)),title);
+    expect(lines).toHaveLength(2);
+    expect(lines.filter(l=>l.includes('[x]'))).toHaveLength(1);
+    expect(lines.filter(l=>l.includes('[ ]'))).toHaveLength(1);
+    const ids=lines.map(l=>l.match(/🆔\s+(\S+)/)?.[1]).filter(Boolean);
+    expect(new Set(ids).size).toBe(2);
+    const rows=(await serverTasks(calendarName)).filter(x=>x.todo.getFirstPropertyValue('summary')===title);
+    expect(rows).toHaveLength(2);
+    expect(rows.find(x=>x.todo.getFirstPropertyValue('uid')===uid)?.todo.getFirstPropertyValue('status')).toBe('COMPLETED');
+    const next=rows.find(x=>x.todo.getFirstPropertyValue('uid')!==uid)!;
+    expect(next.todo.getFirstPropertyValue('status')).toBe('NEEDS-ACTION');
+    expect(next.todo.getFirstPropertyValue('rrule')).toBeNull();
+    const tomorrow=new Date();tomorrow.setDate(tomorrow.getDate()+1);
+    const pad=(n:number)=>String(n).padStart(2,'0');
+    expect(String(next.todo.getFirstPropertyValue('due'))).toContain(tomorrow.getFullYear()+'-'+pad(tomorrow.getMonth()+1)+'-'+pad(tomorrow.getDate()));
+  });
+
+  it('synchronizes standard alarms, resolved note links and link placement changes',async function(){
+    const title='Fork live followup';
+    await browser.executeObsidian(async ({app},name)=>{
+      await app.vault.create('Followup Context.md','# Relevant\nReference text\n# Unrelated\nDo not export this section');
+      const plugin=(app as any).plugins.plugins['tasks-caldav-sync'];
+      Object.assign(plugin.settings,{includeLinkedContext:true,obsidianLinkScheme:'native',obsidianLinkPlacement:'description'});
+      await plugin.saveSettings();
+      await app.vault.create('Followup.md',[
+        '- [ ] '+name+' ~~obsolete~~ 🔔 2027-01-02 09:00 🔔 2027-01-03 10:00 #sync',
+        '    - '+(plugin.settings.taskSource==='abyss'?'> ':'')+'See [[Followup Context#Relevant|reference]]',
+        '    - '+(plugin.settings.taskSource==='abyss'?'> ':'')+'![[Followup Context#Relevant]]'
+      ].join('\n'));
+    },title);
+    await waitForProvider(title);
+    await syncNow();
+    const read=async()=>{const rows=await serverTasks(calendarName);return rows.find(x=>String(x.todo.getFirstPropertyValue('summary')).includes(title))!;};
+    let row=await read();
+    expect(String(row.todo.getFirstPropertyValue('summary'))).toContain('~~obsolete~~');
+    expect(row.todo.getAllSubcomponents('valarm')).toHaveLength(2);
+    expect(row.todo.getFirstPropertyValue('url')).toBeNull();
+    expect(String(row.todo.getFirstPropertyValue('description'))).toContain('Reference text');
+    expect(String(row.todo.getFirstPropertyValue('description'))).not.toContain('Do not export this section');
+    expect(String(row.todo.getFirstPropertyValue('description'))).toContain('obsidian://open');
+    await browser.executeObsidian(async ({app})=>{
+      const plugin=(app as any).plugins.plugins['tasks-caldav-sync'];
+      Object.assign(plugin.settings,{obsidianLinkScheme:'https',obsidianLinkPlacement:'url'});
+      await plugin.saveSettings();
+    });
+    await syncNow();
+    row=await read();
+    expect(String(row.todo.getFirstPropertyValue('url'))).toContain('https://obsid.net/');
+    expect(String(row.todo.getFirstPropertyValue('description'))).not.toContain('[Open in Obsidian]');
+    expect(row.todo.getAllSubcomponents('valarm')).toHaveLength(2);
+  });
 });
