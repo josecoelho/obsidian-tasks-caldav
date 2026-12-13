@@ -11,7 +11,8 @@ export interface CalendarObject {
 import ICAL from 'ical.js';
 import { encodeAlarm, decodeAlarm, type AlarmSpec } from '../utils/reminders';
 import { appendLinkedContext, splitLinkedContext } from '../utils/linkedContext';
-import { planStatusWrite, statusFromVTODO, encodeAbyssSymbol, decodeAbyssSymbol } from './statusPlan';
+import { wireStart, wireClock } from '../sync/wireProjection';
+import { planStatusWrite, statusFromVTODO } from './statusPlan';
 import { projectionSignature, interoperableProjection, type AbyssWireProperty } from '../tasks/abyssProjection';
 import { nativeEntries, nativeEntryKey, syncProjectionEntries } from '../tasks/abyssInbound';
 import { projectEntries } from '../tasks/abyssProjects';
@@ -120,36 +121,18 @@ export class VTODOMapper {
 
     this.applyStatus(vtodo, task.status, isUpdate);
     this.applyProjection(vtodo,task.abyssProjection,task.managedProjectionBefore,task.abyssProjectImport===true);
-    if (task.abyssStatusSymbol !== undefined) this.setOrRemove(vtodo, 'x-obsidian-status-symbol', encodeAbyssSymbol(task.abyssStatusSymbol));
-    // DUE and DTSTART carry the plugin's date-only values; DTSTART is the
-    // scheduled date (⏳) that CalDAV clients plan by. The start date (🛫) has
-    // no CalDAV counterpart and never syncs.
-    const managedTime = task.timeOfDay !== undefined;
-    const managesStart = task.abyssStartDate !== undefined;
-    const explicitStart = task.abyssStartDate ?? null;
-    const dtstart = explicitStart ?? task.scheduledDate;
-    // Keep an explicit earliest start distinct from a planned work date.
-    // The marker disambiguates legacy records (DTSTART meant scheduled).
-    if (managesStart) {
-      this.setOrRemove(vtodo, 'x-obsidian-dtstart-role', explicitStart ? 'START' : '');
-      this.setOrRemove(vtodo, 'x-obsidian-scheduled-date', explicitStart ? task.scheduledDate ?? '' : '');
-    }
-    const splitClock = !!(explicitStart && task.scheduledDate && explicitStart !== task.scheduledDate)
-      || !!(dtstart && task.dueDate);
-    const nativeClock = managedTime && !splitClock ? task.timeOfDay : managedTime ? null : undefined;
-    const clockOnDue = !dtstart && !!task.dueDate;
-    this.applyDate(vtodo, 'due', task.dueDate, clockOnDue ? nativeClock : managedTime && splitClock ? null : undefined);
-    this.applyDate(vtodo, 'dtstart', dtstart, clockOnDue ? undefined : nativeClock);
-    if (managedTime) this.setOrRemove(vtodo, 'x-obsidian-time', splitClock || (!dtstart && !task.dueDate) ? task.timeOfDay ?? '' : '');
+    // DTSTART is the standard earliest-start anchor. A separate planned date
+    // and an unanchored/ambiguous wall clock remain native task metadata.
+    const dtstart = wireStart(task);
+    const clock = task.timeOfDay === undefined ? undefined : wireClock(task);
+    const singleAnchor = !!dtstart !== !!task.dueDate;
+    this.applyDate(vtodo,'due',task.dueDate,singleAnchor && !dtstart ? clock : undefined);
+    this.applyDate(vtodo,'dtstart',dtstart,singleAnchor && !!dtstart ? clock : undefined);
     if (task.createdDate !== undefined) this.applyCreatedDate(vtodo, task.createdDate);
-    if (task.cancelledDate !== undefined) this.setOrRemove(vtodo, 'x-obsidian-cancelled-date', task.cancelledDate ?? '');
     if (task.durationMinutes !== undefined) {
-      // RFC 10051: effort is not a deadline window. Keep a foreign DURATION
-      // unless the new DUE/DTSTART combination makes it invalid.
+      // RFC 10051: effort is not a deadline window. DURATION is never read as an estimate.
       vtodo.removeAllProperties('estimated-duration');
-      vtodo.removeAllProperties('x-obsidian-duration');
-      if (task.dueDate || !dtstart) vtodo.removeAllProperties('duration');
-      vtodo.updatePropertyWithValue('x-obsidian-estimate-managed', '1');
+      if (task.dueDate) vtodo.removeAllProperties('duration');
       if (task.durationMinutes && task.durationMinutes > 0) {
         // ical.js versions predating RFC 10051 treat this property as unknown.
         // Its canonical wire value is a duration, not a quoted/text-escaped field.
@@ -164,8 +147,6 @@ export class VTODOMapper {
     this.applyRecurrence(vtodo, task.recurrenceWhenDone ? '' : task.recurrenceRule);
     if(task.managedCompletionRelativeBefore && this.stringValue(vtodo,'x-obsidian-recurrence-when-done')==='TRUE')
       vtodo.removeAllProperties('x-obsidian-recurrence-when-done');
-    if (task.completionPolicy !== undefined) this.setOrRemove(vtodo,'x-obsidian-on-completion',task.completionPolicy ?? '');
-    if (task.completionPolicyExplicit !== undefined) this.setOrRemove(vtodo,'x-obsidian-on-completion-explicit',task.completionPolicyExplicit ? 'TRUE' : '');
     this.applyCategories(vtodo, task.tags);
     this.applyParent(vtodo, task.parentUid);
     this.applyDependencies(vtodo, task.dependencyUids, task.managedDependencyIds);
@@ -449,7 +430,7 @@ export class VTODOMapper {
       title: stripInlineTags(summary) || 'Untitled Task',
       status: statusFromVTODO(wireStatus, this.extendedFields,progress),
       dueDate: this.extractDate(component, 'due'),
-      scheduledDate: this.extendedFields && this.stringValue(component, 'x-obsidian-dtstart-role') === 'START' ? this.readDateExtension(component, 'x-obsidian-scheduled-date') : this.extractDate(component, 'dtstart'),
+      scheduledDate: this.extendedFields ? null : this.extractDate(component, 'dtstart'),
       startDate: null,
       completedDate: this.extractDateTime(component, 'completed'),
       priority: this.mapPriorityFromVTODO(this.stringValue(component, 'priority') || '0') as CommonTask['priority'],
@@ -460,7 +441,7 @@ export class VTODOMapper {
       ...(description.context===undefined?{}:{linkedContext:description.context}),
       calendarLink: readCalendarLink(this.stringValue(component,'description'), this.stringValue(component,'url') || undefined),
       ...(progress===null?{}:{percentComplete:progress}),
-      ...(this.extendedFields ? { abyssProjection:interoperableProjection(this.readProjection(component)), legacyTimerProjection:['x-obsidian-time-entry','x-obsidian-tracked-ms'].some(name=>component.getAllProperties(name).some(p=>p.getParameter('x-obsidian-managed')==='TRUE')), ...this.readExtendedFields(component), recurrenceWhenDone: this.stringValue(component,'x-obsidian-recurrence-when-done') === 'TRUE', completionPolicy: this.readCompletionPolicy(component), completionPolicyExplicit: this.stringValue(component,'x-obsidian-on-completion-explicit') === 'TRUE', dependencyUids: this.extractDependencies(component), caldavDependencyIds: this.extractDependencies(component), abyssStatusSymbol: decodeAbyssSymbol(this.stringValue(component, 'x-obsidian-status-symbol')), abyssStartDate: this.stringValue(component, 'x-obsidian-dtstart-role') === 'START' ? this.extractDate(component, 'dtstart') : null, createdDate: this.localDateFromInstant(this.extractDateTime(component, 'created')), cancelledDate: this.readDateExtension(component, 'x-obsidian-cancelled-date') } : {}),
+      ...(this.extendedFields ? { abyssProjection:interoperableProjection(this.readProjection(component)), legacyTimerProjection:['x-obsidian-time-entry','x-obsidian-tracked-ms'].some(name=>component.getAllProperties(name).some(p=>p.getParameter('x-obsidian-managed')==='TRUE')), ...this.readExtendedFields(component), recurrenceWhenDone: this.stringValue(component,'x-obsidian-recurrence-when-done') === 'TRUE', dependencyUids: this.extractDependencies(component), caldavDependencyIds: this.extractDependencies(component), abyssStartDate: this.extractDate(component, 'dtstart'), createdDate: this.localDateFromInstant(this.extractDateTime(component, 'created')) } : {}),
       ...(parentUid ? { parentUid } : {}),
     };
   }
@@ -501,9 +482,6 @@ export class VTODOMapper {
   private readExtendedFields(component: ICAL.Component): {timeOfDay: string | null; durationMinutes: number | null} {
     const date = component.getFirstPropertyValue('dtstart') ?? component.getFirstPropertyValue('due');
     const estimate = component.getFirstPropertyValue('estimated-duration');
-    const legacy = component.getFirstPropertyValue('duration');
-    const legacyExtension = this.stringValue(component, 'x-obsidian-duration');
-    const managed = this.stringValue(component, 'x-obsidian-estimate-managed') === '1';
     let minutes = 0;
     if (estimate !== null) {
       // Accept both typed duration values and raw strings from older ical.js.
@@ -511,20 +489,9 @@ export class VTODOMapper {
         const value = estimate instanceof ICAL.Duration ? estimate : ICAL.Duration.fromString(String(estimate));
         minutes = value.toSeconds() / 60;
       } catch { /* malformed estimate is not a deadline */ }
-    } else if (!managed && legacyExtension) minutes = Number(legacyExtension);
-    else if (!managed && legacy instanceof ICAL.Duration) minutes = legacy.toSeconds() / 60;
-    const clock = this.stringValue(component, 'x-obsidian-time') || (date instanceof ICAL.Time && !date.isDate ? this.pad(date.hour, 2) + ':' + this.pad(date.minute, 2) : '');
+    }
+    const clock = date instanceof ICAL.Time && !date.isDate ? this.pad(date.hour, 2) + ':' + this.pad(date.minute, 2) : '';
     return {timeOfDay: /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(clock) ? clock : null, durationMinutes: Number.isSafeInteger(minutes) && minutes > 0 ? minutes : null};
-  }
-
-  private readCompletionPolicy(component: ICAL.Component): 'keep'|'delete'|null {
-    const value = this.stringValue(component,'x-obsidian-on-completion');
-    return value === 'keep' || value === 'delete' ? value : null;
-  }
-
-  private readDateExtension(component: ICAL.Component, name: string): string | null {
-    const value = this.stringValue(component, name);
-    return /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : null;
   }
 
   private localDateFromInstant(value: string | null): string | null {
