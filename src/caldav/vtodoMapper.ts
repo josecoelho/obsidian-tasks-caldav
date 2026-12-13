@@ -1,4 +1,4 @@
-import { buildLinkedDescription, stripGeneratedLinks, ObsidianLinkFormat } from '../utils/obsidianDescriptionLink';
+import { buildLinkedDescription, stripGeneratedLinks, readCalendarLink, planObsidianLink, ObsidianLinkFormat } from '../utils/obsidianDescriptionLink';
 /**
  * Represents a CalDAV calendar object (VTODO)
  */
@@ -104,13 +104,15 @@ export class VTODOMapper {
     vtodo.updatePropertyWithValue('last-modified', now);
     vtodo.updatePropertyWithValue('summary', task.title);
 
-    this.setOrRemove(vtodo, 'description', this.buildDescription(task.body, task.obsidianUrl));
-
-    // Obsidian vault link. When set, this plugin owns the URL property — any
-    // value previously set by another CalDAV client is overwritten. When unset
-    // the plugin isn't managing URL, so a foreign URL is left untouched.
-    if (task.obsidianUrl) {
-      vtodo.updatePropertyWithValue('url', task.obsidianUrl);
+    const placement = task.obsidianLinkPlacement ?? (task.obsidianUrl ? 'both' : undefined);
+    const format = task.obsidianLinkFormat ?? this.linkFormat;
+    if (placement !== undefined) {
+      const current = readCalendarLink(this.stringValue(vtodo,'description'), this.stringValue(vtodo,'url') || undefined);
+      const plan = planObsidianLink({url:task.obsidianUrl, sourceUrl:task.obsidianSourceUrl, previousUrl:task.previousObsidianUrl, placement, format}, current);
+      this.setOrRemove(vtodo, 'description', buildLinkedDescription(task.body, plan.descriptionUrl, format));
+      if (plan.changeUrl) this.setOrRemove(vtodo, 'url', plan.url ?? '');
+    } else {
+      this.setOrRemove(vtodo, 'description', this.buildDescription(task.body, task.obsidianUrl));
     }
 
     this.applyStatus(vtodo, task.status, isUpdate);
@@ -374,6 +376,7 @@ export class VTODOMapper {
       recurrenceRule: this.extractRecurrence(component),
       tags: this.dedupeTags([...this.extractCategories(component), ...extractInlineTags(summary)]),
       body: this.stripObsidianLinks(this.stringValue(component, 'description')),
+      calendarLink: readCalendarLink(this.stringValue(component,'description'), this.stringValue(component,'url') || undefined),
       ...(this.extendedFields ? { abyssProjection:this.readProjection(component), ...this.readExtendedFields(component), recurrenceWhenDone: this.stringValue(component,'x-obsidian-recurrence-when-done') === 'TRUE', completionPolicy: this.readCompletionPolicy(component), completionPolicyExplicit: this.stringValue(component,'x-obsidian-on-completion-explicit') === 'TRUE', dependencyUids: this.extractDependencies(component), caldavDependencyIds: this.extractDependencies(component), abyssStatusSymbol: decodeAbyssSymbol(this.stringValue(component, 'x-obsidian-status-symbol')), abyssStartDate: this.stringValue(component, 'x-obsidian-dtstart-role') === 'START' ? this.extractDate(component, 'dtstart') : null, createdDate: this.localDateFromInstant(this.extractDateTime(component, 'created')), cancelledDate: this.readDateExtension(component, 'x-obsidian-cancelled-date') } : {}),
       ...(parentUid ? { parentUid } : {}),
     };
