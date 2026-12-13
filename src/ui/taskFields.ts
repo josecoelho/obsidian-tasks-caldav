@@ -13,6 +13,7 @@ const labels: Partial<Record<keyof CommonTask,string>> = {
   caldavId:'Calendar UID', caldavParentId:'Calendar parent UID', caldavDependencyIds:'Calendar dependency UIDs',
   body:'Notes', linkedContext:'Referenced context (read-only)', obsidianUrl:'Generated link', obsidianLinkPlacement:'Link placement',
   obsidianLinkFormat:'Link format', calendarLink:'Observed URL / description link',
+  localTimerProjection:'Local timer history (not synced)', legacyTimerProjection:'Legacy timer fields on server',
   abyssProjection:'Additional properties', wireData:'Raw VTODO',
 };
 
