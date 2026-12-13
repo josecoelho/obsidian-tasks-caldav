@@ -6,7 +6,7 @@ const labels: Partial<Record<keyof CommonTask,string>> = {
   percentComplete:'Completion %', scheduledDate:'Scheduled', startDate:'Start (Tasks)',
   abyssStartDate:'Start (Abyss)', createdDate:'Created', completedDate:'Completed',
   cancelledDate:'Cancelled', timeOfDay:'Time', durationMinutes:'Estimated duration (min)',
-  tags:'Tags', recurrenceRule:'Recurrence (RRULE)', recurrenceWhenDone:'When done',
+  reminders:'Reminders (UTC)', tags:'Tags', recurrenceRule:'Recurrence (RRULE)', recurrenceWhenDone:'When done',
   completionPolicy:'On completion', completionPolicyExplicit:'Explicit completion policy',
   statusSymbol:'Local status symbol', abyssStatusSymbol:'Exact Abyss status',
   parentUid:'Parent', dependencyUids:'Dependencies', dependsOn:'Local prerequisite IDs',
