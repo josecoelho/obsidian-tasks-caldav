@@ -53,6 +53,10 @@ export interface CommonTask {
   obsidianLinkFormat?: ObsidianLinkFormat;
   previousObsidianUrl?: string;
   calendarLink?: CalendarLinkProjection;
+  /** Observed remote progress, not an instruction to overwrite a manually set percent. */
+  percentComplete?: number;
+  /** Transient raw VTODO for local diagnostics; never persisted. */
+  wireData?: string;
   // Parent task's sync UID for subtask hierarchy. null/absent = top-level.
   // Maps to VTODO RELATED-TO;RELTYPE=PARENT on the CalDAV side.
   parentUid?: string | null;
