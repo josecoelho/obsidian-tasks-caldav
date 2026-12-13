@@ -92,7 +92,7 @@ export class SyncResultModal extends Modal {
       }, false);
     }
 
-    if (!hasChanges && details.conflictDetails.length === 0) {
+    if (result.success && !hasChanges && details.conflictDetails.length === 0) {
       section.createEl('p', {
         text: 'Everything is in sync. No changes needed.',
         cls: 'sync-no-changes',
