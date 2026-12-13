@@ -1,3 +1,4 @@
+import type { CalendarLinkProjection, ObsidianLinkPlacement, ObsidianLinkFormat } from '../utils/obsidianDescriptionLink';
 import type { AbyssWireProperty } from '../tasks/abyssProjection';
 
 export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'DONE' | 'CANCELLED';
@@ -47,6 +48,11 @@ export interface CommonTask {
   // Outbound-only: set by ObsidianAdapter when includeObsidianLink is enabled.
   // Never populated on inbound, and must not participate in diff equality.
   obsidianUrl?: string;
+  obsidianSourceUrl?: string;
+  obsidianLinkPlacement?: ObsidianLinkPlacement;
+  obsidianLinkFormat?: ObsidianLinkFormat;
+  previousObsidianUrl?: string;
+  calendarLink?: CalendarLinkProjection;
   // Parent task's sync UID for subtask hierarchy. null/absent = top-level.
   // Maps to VTODO RELATED-TO;RELTYPE=PARENT on the CalDAV side.
   parentUid?: string | null;
