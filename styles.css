@@ -259,3 +259,11 @@
   background: var(--interactive-accent);
   border-radius: 3px;
 }
+
+/* Full-field sync report: keep wide data inside the modal. */
+.sync-table-toolbar { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 8px; align-items:center; }
+.sync-table-scroll { max-width:100%; overflow-x:auto; }
+.sync-table-scroll .sync-task-table { width:max-content; min-width:100%; }
+.sync-table-scroll .sync-task-table th, .sync-table-scroll .sync-task-table td { min-width:90px; max-width:240px; overflow-wrap:anywhere; vertical-align:top; }
+.sync-field-value, .sync-wire-data { white-space:pre-wrap; overflow-wrap:anywhere; }
+.sync-wire-data { max-height:320px; overflow:auto; }
