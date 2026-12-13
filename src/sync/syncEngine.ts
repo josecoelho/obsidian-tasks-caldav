@@ -30,6 +30,9 @@ export interface SyncResult {
 		obsidianTasks?: CommonTask[];
 		caldavTasks?: CommonTask[];
 		baselineTasks?: CommonTask[];
+		calendarReadback?: CommonTask[];
+		readbackError?: string;
+		sentWire?: {uid:string;data:string}[];
 	};
 }
 
@@ -85,6 +88,7 @@ export class SyncEngine {
 	}
 
 	async sync({ dryRun = false, background = false, onProgress }: SyncOptions = {}): Promise<SyncResult> {
+		let before: Pick<SyncResult['details'],'obsidianTasks'|'caldavTasks'|'baselineTasks'> = {};
 		try {
 			const showProgress = !background || this.settings.showAutoSyncNotifications;
 			if (showProgress) {
@@ -96,6 +100,7 @@ export class SyncEngine {
 			const caldavTasks = await this.caldavAdapter.fetchTasks(idMapping);
 			const obsidianTasks = await this.obsidianAdapter.fetchTasks();
 			const baseline = this.getOrSeedBaseline(obsidianTasks, caldavTasks, idMapping);
+			before = {obsidianTasks,caldavTasks,baselineTasks:baseline};
 
 			const changeset = diff(obsidianTasks, caldavTasks, baseline, this.conflictStrategy());
 			const applicable = applicableChanges(changeset, this.direction());
@@ -141,9 +146,20 @@ export class SyncEngine {
 			this.persistState(obsidianTasks, caldavTasks, applicable, idMapping);
 			await this.storage.save();
 
-			return this.buildResult(applicable, obsidianTasks, caldavTasks, baseline, false, showProgress);
+			const result = this.buildResult(applicable, obsidianTasks, caldavTasks, baseline, false, showProgress);
+			if (!background) {
+				result.details.sentWire = this.caldavAdapter.getLastSent?.();
+				if (applicable.toCalDAV.length > 0) {
+					try { result.details.calendarReadback = await this.caldavAdapter.fetchTasks(idMapping); }
+					catch (error) { result.details.readbackError = error instanceof Error ? error.message : 'Readback unavailable'; }
+				}
+			}
+			return result;
 		} catch (error) {
-			return this.buildErrorResult(error);
+			const result = this.buildErrorResult(error);
+			Object.assign(result.details,before);
+			if (!background && !dryRun) result.details.sentWire = this.caldavAdapter.getLastSent?.();
+			return result;
 		}
 	}
 
@@ -381,6 +397,7 @@ export class SyncEngine {
 		const copy = { ...task };
 		delete copy.caldavId;
 		delete copy.calendarLink;
+		delete copy.wireData;
 		delete copy.obsidianSourceUrl;
 		delete copy.previousObsidianUrl;
 		delete copy.caldavParentId;
