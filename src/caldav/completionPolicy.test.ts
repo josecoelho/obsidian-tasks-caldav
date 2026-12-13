@@ -2,22 +2,23 @@ import {VTODOMapper} from './vtodoMapper';
 import {ObsidianMapper} from '../tasks/obsidianMapper';
 import {detectRecurrenceCompletion} from './recurrenceDetector';
 import {diff} from '../sync/diff';
+import {restoreNativeFields} from '../sync/wireProjection';
 import type {CommonTask} from '../sync/types';
 
-const base: CommonTask={uid:'a',title:'Repeat',status:'TODO',dueDate:'2027-01-01',startDate:null,scheduledDate:null,completedDate:null,priority:'none',tags:[],recurrenceRule:'FREQ=DAILY',body:''};
+const base: CommonTask={abyssStartDate:null,uid:'a',title:'Repeat',status:'TODO',dueDate:'2027-01-01',startDate:null,scheduledDate:null,completedDate:null,priority:'none',tags:[],recurrenceRule:'FREQ=DAILY',body:''};
 describe('Abyss completion extensions',()=>{
   const m=new VTODOMapper();
   beforeEach(()=>m.setExtendedFields(true));
   it('projects when-done as a single occurrence and retains native policy',()=>{
     const task={...base,completionPolicy:'delete' as const,completionPolicyExplicit:true,recurrenceWhenDone:true};
     const data=m.taskToVTODO(task,'server');
-    expect(data).toContain('X-OBSIDIAN-ON-COMPLETION:delete');
+    expect(data).not.toContain('X-OBSIDIAN-ON-COMPLETION');
     expect(data).not.toContain('X-OBSIDIAN-RECURRENCE-WHEN-DONE');
     expect(data).not.toContain('RRULE:');
     const actual={uid:'a',...m.vtodoToTask({url:'test',data})};
     expect(diff([task],[actual],[task],'caldav-wins')).toEqual({toObsidian:[],toCalDAV:[],conflicts:[]});
     expect(new ObsidianMapper().toMarkdown(task)).toContain('when done');
-    expect(new ObsidianMapper().toMarkdown(actual)).toContain('🏁 delete');
+    expect(new ObsidianMapper().toMarkdown(restoreNativeFields(actual,task,task))).toContain('🏁 delete');
   });
   it('never infers completion from a date move for completion-relative recurrence',()=>{
     const prior={...base,recurrenceWhenDone:true};
