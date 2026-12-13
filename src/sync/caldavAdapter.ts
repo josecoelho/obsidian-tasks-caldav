@@ -14,6 +14,9 @@ export class CalDAVAdapter {
   private mapper: VTODOMapper;
   private client: CalDAVClient;
   private caldavCategory: string;
+  private lastSent: {uid: string; data: string}[] = [];
+
+  getLastSent(): {uid: string; data: string}[] { return [...this.lastSent]; }
 
   constructor(client: CalDAVClient, caldavCategory: string = '', mapper?: VTODOMapper) {
     this.client = client;
@@ -97,6 +100,7 @@ export class CalDAVAdapter {
       ...parsed,
       uid,
       caldavId: this.mapper.extractUID(vtodo.data),
+      wireData: vtodo.data,
       completedDate: parsed.completedDate ? this.toLocalDate(parsed.completedDate) : null,
     };
   }
@@ -129,6 +133,7 @@ export class CalDAVAdapter {
    * `onApplied` is called after each change is processed.
    */
   async applyChanges(changes: SyncChange[], idMapping: IdMapping, onApplied?: () => void): Promise<void> {
+    this.lastSent = [];
     for (const change of changes) {
       const caldavUID = this.resolveCaldavUid(change.task.uid, idMapping);
       const parentUid = change.task.parentUid;
@@ -139,23 +144,23 @@ export class CalDAVAdapter {
         case 'create': {
           const vtodoData = this.fromCommonTask(task, caldavUID);
           await this.client.createVTODO(vtodoData, caldavUID);
+          this.lastSent.push({uid:caldavUID,data:vtodoData});
           break;
         }
         case 'update': {
           const existing = await this.client.fetchVTODOByUID(caldavUID);
           if (!existing) {
-            console.error(`[CalDAVAdapter] VTODO ${caldavUID} not found for update, skipping`);
-            continue;
+            throw new Error('Calendar task missing during update: ' + caldavUID);
           }
           const newData = this.fromCommonTask(task, caldavUID, existing.data);
           await this.client.updateVTODO(existing, newData);
+          this.lastSent.push({uid:caldavUID,data:newData});
           break;
         }
         case 'complete': {
           const existing = await this.client.fetchVTODOByUID(caldavUID);
           if (!existing) {
-            console.error(`[CalDAVAdapter] VTODO ${caldavUID} not found for complete, skipping`);
-            continue;
+            throw new Error('Calendar task missing during completion: ' + caldavUID);
           }
           const completedTask: CommonTask = {
             ...task,
@@ -164,6 +169,7 @@ export class CalDAVAdapter {
           };
           const newData = this.fromCommonTask(completedTask, caldavUID, existing.data);
           await this.client.updateVTODO(existing, newData);
+          this.lastSent.push({uid:caldavUID,data:newData});
           break;
         }
         case 'delete': {
