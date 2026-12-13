@@ -408,6 +408,7 @@ export class SyncEngine {
 		if(copy.abyssProjection!==undefined)copy.abyssProjection=[...syncProjectionEntries(copy.abyssProjection),...projectEntries(copy.abyssProjection)];
 		delete copy.abyssProjectImport;
 		delete copy.managedProjectionBefore;
+		delete copy.managedRemindersBefore;
 		return copy;
 	}
 
