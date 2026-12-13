@@ -42,7 +42,7 @@ For ordinary Tasks absolute reminders, `⏰ 2026-12-20 09:00` is supported. Abys
 
 ### Remaining limitations
 
-No multi-homing (#22). No work on live user data. Project interoperability (#17) remains lower priority. The earlier branch still has legacy private fields for exact Abyss scheduling/status/completion-policy fidelity; this follow-up removes the two newly rejected private recurrence/timer representations and uses standards for new reminder/progress features. A comprehensive migration of older private-only fields requires a separate compatibility decision because removing them without a local counterpart can lose source semantics. Unsupported third-party rendering and notifications are not represented as working merely because CalDAV accepts a property. Original live examples X02/L11/L24 are not available in this repository; synthetic cases exercise the corresponding behaviors.
+No multi-homing (#22). No work on live user data. Project interoperability (#17) remains lower priority. Pre-release wire compatibility is intentionally broken: obsolete scalar X-OBSIDIAN fields are not read, and are removed on a normal Abyss write. Source-only metadata remains native. Project metadata and comment timestamps are existing optional/active metadata features, not scalar compatibility fallbacks; they still use their defined private representation, and no third-party UI support is claimed. Unsupported third-party rendering and notifications are not represented as working merely because CalDAV accepts a property. Original live examples X02/L11/L24 are not available in this repository; synthetic cases exercise the corresponding behaviors.
 
 
 ## Verification evidence
@@ -53,3 +53,11 @@ All tests used disposable synthetic calendars/vaults in an isolated Coolify runn
 - Earlier real Obsidian 1.15.1 provider runs: Abyss 2.4.0 12/12 at `47adfc9` (execution `2s9ygg5pufgqkp3z1flqmx4w`); Tasks 6/6 applicable at `c79c0e2` (execution `qutxgbriogxriksiakomqwhp`, six provider-specific skips). Verified same-day completion-relative recurrence, native next-instance identity, link/context and alarms. Client UI rendering and actual notification delivery are not covered by server wire tests.
 
 - Final grouped native acceptance at code revision `8b45e62`: real Obsidian 1.15.1 + Abyss 2.4.0 12/12, Tasks 6/6 applicable (six Abyss-specific skips), and original WebdriverIO smoke 11/11 spec files (12 tests). All passed in execution `rpgotj4yb0eprbdmot1k1aw2`. Subsequent commits only document evidence.
+
+## Pre-release wire contract (breaking change)
+
+The original Tasks provider retains its existing DTSTART-as-scheduled convention. Abyss exports its earliest-start date (or scheduled date when no earlier-start date was authored) in DTSTART, DUE in DUE, CREATED as an instant, and the independent effort in ESTIMATED-DURATION (RFC 10051). DURATION is a deadline window, never an effort estimate. With both date anchors or neither, the native planning clock is local-only; with one anchor it can be represented by its DATE-TIME value. The additional scheduled date, custom checkbox character, cancellation day and completion policy are not CalDAV scalar fields; they remain in the vault. A paired pull restores those local values from the current native task. A new remote task has no pre-existing native metadata; its explicit DTSTART is read as earliest start.
+
+Old private scheduling, status, estimate, recurrence and completion fields are no longer interpreted. Normal writes retire these known fork properties without stripping unrelated vendor properties. No destructive migration/reset of existing vaults, calendars or sync state is automatic. For pre-release test records created using the old wire format, start with a fresh disposable calendar and corresponding test sync configuration rather than relying on old proprietary values to round-trip. Do not reset a real calendar or baseline without an explicit backup and separate approval.
+
+The previous acceptance results above refer to the earlier wire contract. The new standards-only scalar projection has its own focused and cumulative acceptance checks.
