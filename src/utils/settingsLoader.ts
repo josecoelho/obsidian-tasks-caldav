@@ -31,6 +31,7 @@ export function resolveSettings(loaded: unknown): CalDAVSettings {
   const data = isPlainObject(loaded) ? loaded : {};
   const settings = { ...DEFAULT_CALDAV_SETTINGS, ...data } as CalDAVSettings;
   if (!['auto', 'tasks', 'abyss'].includes(settings.taskSource ?? '')) settings.taskSource = 'auto';
+  if (settings.includeLinkedContext !== true) settings.includeLinkedContext = false;
   if(settings.includeAbyssProjectFields!==true) delete settings.includeAbyssProjectFields;
   if (!['markdown', 'plain', 'none'].includes(settings.notesCleaning ?? '')) settings.notesCleaning = 'markdown';
   if (settings.obsidianLinkFormat !== 'markdown' && settings.obsidianLinkFormat !== 'raw') settings.obsidianLinkFormat = 'raw';
