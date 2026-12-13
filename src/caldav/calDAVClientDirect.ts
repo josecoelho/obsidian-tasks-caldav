@@ -1,5 +1,5 @@
 import { VTODOMapper, CalendarObject } from './vtodoMapper';
-import { HttpClient, ObsidianHttpClient } from './httpClient';
+import { HttpClient, rateLimitedHttpClient } from './httpClient';
 import { REPORT_VTODOS } from './templates';
 import { resolveUrl } from './resolveUrl';
 import { CalDAVDiscoverer } from './calDAVDiscoverer';
@@ -56,7 +56,7 @@ export class CalDAVClientDirect implements CalDAVClient {
   constructor(config: CalDAVConnectionConfig, httpClient?: HttpClient) {
     this.config = config;
     this.mapper = new VTODOMapper();
-    this.httpClient = httpClient ?? new ObsidianHttpClient();
+    this.httpClient = rateLimitedHttpClient(httpClient);
 
     const credentials = `${config.username}:${config.password}`;
     this.authHeader = 'Basic ' + btoa(credentials);
