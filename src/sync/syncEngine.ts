@@ -65,6 +65,9 @@ export class SyncEngine {
 			newTasksDestination: settings.newTasksDestination,
 			newTasksSection: settings.newTasksSection,
 			includeObsidianLink: settings.includeObsidianLink,
+			obsidianLinkScheme: settings.obsidianLinkScheme,
+			obsidianLinkPlacement: settings.obsidianLinkPlacement,
+			obsidianLinkFormat: settings.obsidianLinkFormat,
 			notesCleaning: settings.notesCleaning,
 			getVaultName: () => app.vault.getName(),
 		});
@@ -377,6 +380,9 @@ export class SyncEngine {
 	private forBaseline(task: CommonTask): CommonTask {
 		const copy = { ...task };
 		delete copy.caldavId;
+		delete copy.calendarLink;
+		delete copy.obsidianSourceUrl;
+		delete copy.previousObsidianUrl;
 		delete copy.caldavParentId;
 		delete copy.dependsOn;
 		delete copy.caldavDependencyIds;
