@@ -7,7 +7,7 @@ import {
 import { ObsidianMapper } from "../tasks/obsidianMapper";
 import { planParentChange } from "./parentPlan";
 import { assertAcyclicDependencies, uniqueDependencies, mergeAuthoredDependencies } from './dependencies';
-import { cleanTitle, cleanNotes, preserveAuthoredText, NotesCleaning } from "../utils/outboundText";
+import { cleanTitle, cleanNotes, NotesCleaning } from "../utils/outboundText";
 import { externalLinkProperties, projectionSignature } from '../tasks/abyssProjection';
 import { nativeEntries, nativeEntryRows, nativeEntrySignature } from '../tasks/abyssInbound';
 import { projectIdentity, projectSignature } from '../tasks/abyssProjects';
@@ -41,6 +41,7 @@ export class ObsidianAdapter {
 	private settings: ObsidianSyncSettings;
 	private tasksById = new Map<string, ObsidianTask>();
 	private authoredText = new Map<string, {title: string; body: string}>();
+	private projectedText = new Map<string, {title: string; body: string}>();
 	// Every task ID in the vault (not just this calendar's), so generated IDs
 	// can never collide with a task another calendar or filter owns (#115).
 	private usedIds = new Set<string>();
@@ -107,6 +108,7 @@ export class ObsidianAdapter {
 		const tasks: CommonTask[] = [];
 		this.tasksById = new Map();
 		this.authoredText.clear();
+		this.projectedText.clear();
 		this.structuralParents.clear();
 		this.currentParents.clear();
 		const ids = new Map<ObsidianTask, string>();
@@ -127,7 +129,8 @@ export class ObsidianAdapter {
 				common.abyssProjection=props.filter(p=>{if(p.name!=='link'&&p.name!=='attach')return true;const k=projectionSignature([p]);if(seen.has(k))return false;seen.add(k);return true;});
 			}
 			common.title = cleanTitle(common.title) || "Untitled Task";
-			common.body = cleanNotes(common.body, this.settings.notesCleaning);
+			common.body = cleanNotes(common.body, this.settings.notesCleaning, target=>this.wrapper.resolveWikiLink?.(task.taskLocation.path,target,this.settings.obsidianLinkScheme));
+			this.projectedText.set(taskId,{title:common.title,body:common.body});
 
 			if (this.settings.getVaultName) {
 				const vault = this.settings.getVaultName();
@@ -265,7 +268,9 @@ export class ObsidianAdapter {
 							writeTarget = result.task;
 						}
 						const authored=this.authoredText.get(change.task.uid);
-						const bodyChanged=!authored || cleanNotes(authored.body,this.settings.notesCleaning)!==change.task.body;
+						const projected=this.projectedText.get(change.task.uid);
+						const bodyChanged=!projected || projected.body!==change.task.body;
+						const restored={title:authored && projected?.title===change.task.title ? authored.title : change.task.title, body:authored && !bodyChanged ? authored.body : change.task.body};
 						const referencesChanged=existingTask.abyssProjection!==undefined&&change.task.abyssProjection!==undefined&&referenceSignature(existingTask.abyssProjection)!==referenceSignature(change.task.abyssProjection);
 						const nativeDescription=referencesChanged||existingTask.abyssDescription!==undefined || (existingTask.abyssProjection!==undefined && nativeEntries(existingTask.abyssProjection).length>0);
 						if(nativeDescription && (bodyChanged||referencesChanged)){
@@ -288,12 +293,12 @@ export class ObsidianAdapter {
 						if (plan.move === 'detach') await this.wrapper.reparentTaskInVault(writeTarget, null);
 						if (plan.move === 'nest' && parent) await this.wrapper.reparentTaskInVault(writeTarget, parent);
 						const markdown = this.mapper.toMarkdown(
-							{ ...change.task, ...preserveAuthoredText(change.task, this.authoredText.get(change.task.uid), this.settings.notesCleaning), startDate: change.task.abyssStartDate === undefined ? localStart : change.task.abyssStartDate, dependsOn, ...(writeTarget.abyssSource ? {statusSymbol: writeTarget.status.configuration.symbol} : {}) },
+							{ ...change.task, ...restored, startDate: change.task.abyssStartDate === undefined ? localStart : change.task.abyssStartDate, dependsOn, ...(writeTarget.abyssSource ? {statusSymbol: writeTarget.status.configuration.symbol} : {}) },
 							this.settings.syncTag,
 							format,
 							globalFilter,
 						);
-						if(existingTask.abyssProjection !== undefined && (!bodyChanged||nativeDescription)) await this.wrapper.updateTaskInVault(writeTarget,markdown,true);
+						if(!bodyChanged || (existingTask.abyssProjection !== undefined && nativeDescription)) await this.wrapper.updateTaskInVault(writeTarget,markdown,true);
 						else await this.wrapper.updateTaskInVault(writeTarget,markdown);
 						if(existingTask.abyssProjectImport&&change.task.abyssProjection!==undefined&&projectSignature(existingTask.abyssProjection)!==projectSignature(change.task.abyssProjection)){
 							const moved=await this.wrapper.applyAbyssProject(writeTarget,change.previousVersion?.abyssProjection??existingTask.abyssProjection??[],change.task.abyssProjection);
