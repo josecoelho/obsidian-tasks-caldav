@@ -438,6 +438,14 @@ class CalDAVSettingTab extends PluginSettingTab {
 				}));
 
 		new Setting(containerEl)
+			.setName('Include referenced note context')
+			.setDesc('Export content from explicit Markdown embeds in task titles or notes. Referenced content is sent to the calendar as read-only context; tasks in it are not synced as children. Off by default for privacy.')
+			.addToggle(toggle=>toggle.setValue(this.plugin.settings.includeLinkedContext === true).onChange(async value=>{
+				this.plugin.settings.includeLinkedContext=value;
+				await this.plugin.saveSettings();
+			}));
+
+		new Setting(containerEl)
 			.setName('Include Obsidian link in synced tasks')
 			.setDesc('Embed a deep link to the source file. Native links are local; HTTPS links use obsid.net when opened and disclose the vault name and file path to that service.')
 			.addToggle(toggle => toggle
