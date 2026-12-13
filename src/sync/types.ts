@@ -36,8 +36,6 @@ export interface CommonTask {
   recurrenceRule: string;       // RRULE string or ''
   /** Abyss recurrence relative to completion and native completion policy. */
   recurrenceWhenDone?: boolean;
-  /** Baseline evidence for removing our legacy completion-relative flag. */
-  managedCompletionRelativeBefore?: boolean;
   completionPolicy?: 'keep' | 'delete' | null;
   completionPolicyExplicit?: boolean;
   /** Outbound native Abyss metadata, never used to overwrite a local task. */
