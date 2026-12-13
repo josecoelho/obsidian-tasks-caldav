@@ -33,6 +33,8 @@ function subtreeEnd(lines: string[], start: number): number {
 function descriptionEnd(lines:string[], start:number):number {
     const parent=indentWidth(lines[start]);
     let fence: string | undefined;
+    // Do not claim a standalone indented paragraph as an editable task note.
+    if (!/^\s*(?:[-*+]\s+|!\[\[|>\s|```|~~~)/.test(lines[start+1]??'')) return start+1;
     let end=start+1;
     for(;end<lines.length;end++){
         const line=lines[end];
