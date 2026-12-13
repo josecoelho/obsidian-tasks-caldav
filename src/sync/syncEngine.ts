@@ -89,7 +89,8 @@ export class SyncEngine {
 	}
 
 	async sync({ dryRun = false, background = false, onProgress }: SyncOptions = {}): Promise<SyncResult> {
-		let before: Pick<SyncResult['details'],'obsidianTasks'|'caldavTasks'|'baselineTasks'> = {};
+		let before: Partial<SyncResult['details']> = {};
+		this.caldavAdapter.resetLastSent?.();
 		try {
 			const showProgress = !background || this.settings.showAutoSyncNotifications;
 			if (showProgress) {
@@ -105,6 +106,7 @@ export class SyncEngine {
 
 			const changeset = diff(obsidianTasks, caldavTasks, baseline, this.conflictStrategy());
 			const applicable = applicableChanges(changeset, this.direction());
+			before={...before,toObsidian:applicable.toObsidian,toCalDAV:applicable.toCalDAV,conflictDetails:applicable.conflicts};
 
 			if (dryRun) return this.buildResult(applicable, obsidianTasks, caldavTasks, baseline, true, showProgress);
 
@@ -159,6 +161,7 @@ export class SyncEngine {
 		} catch (error) {
 			const result = this.buildErrorResult(error);
 			Object.assign(result.details,before);
+			result.conflicts=result.details.conflictDetails.length;
 			if (!background && !dryRun) result.details.sentWire = this.caldavAdapter.getLastSent?.();
 			return result;
 		}
