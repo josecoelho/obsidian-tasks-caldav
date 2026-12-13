@@ -833,6 +833,11 @@ More content`;
             expect(wrapper.extractBodyFromFile(content, 0)).toBe('Note one\nNote two');
         });
 
+        it('keeps continuation and paragraph lines without consuming a child', () => {
+            const content = '- [ ] Task\n    - ==Highlighted==\n      second line\n\n    paragraph\n    - [ ] Child\n        - child only';
+            expect(wrapper.extractBodyFromFile(content,0)).toBe('==Highlighted==\n  second line\n\nparagraph');
+        });
+
         it('should stop at non-indented line', () => {
             const content = '- [ ] Task\n    - Note one\nNot a note\n    - Not included';
             expect(wrapper.extractBodyFromFile(content, 0)).toBe('Note one');
