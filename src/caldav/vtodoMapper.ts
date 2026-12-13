@@ -122,7 +122,7 @@ export class VTODOMapper {
     // Retire only our known pre-release scalar properties on a normal Abyss write.
     // No compatibility read or automatic calendar-wide migration is needed.
     if (this.extendedFields || task.abyssStartDate !== undefined) {
-      for (const name of ['x-obsidian-status-symbol','x-obsidian-dtstart-role','x-obsidian-scheduled-date','x-obsidian-time','x-obsidian-cancelled-date','x-obsidian-duration','x-obsidian-estimate-managed','x-obsidian-on-completion','x-obsidian-on-completion-explicit']) vtodo.removeAllProperties(name);
+      for (const name of ['x-obsidian-status-symbol','x-obsidian-dtstart-role','x-obsidian-scheduled-date','x-obsidian-time','x-obsidian-cancelled-date','x-obsidian-duration','x-obsidian-estimate-managed','x-obsidian-on-completion','x-obsidian-on-completion-explicit','x-obsidian-recurrence-when-done']) vtodo.removeAllProperties(name);
     }
     this.applyStatus(vtodo, task.status, isUpdate);
     this.applyProjection(vtodo,task.abyssProjection,task.managedProjectionBefore,task.abyssProjectImport===true);
@@ -152,8 +152,6 @@ export class VTODOMapper {
     // Completion-relative recurrence belongs to the source provider. A standard
     // RRULE advances from its calendar anchor, not the actual completion day.
     this.applyRecurrence(vtodo, task.recurrenceWhenDone ? '' : task.recurrenceRule);
-    if(task.managedCompletionRelativeBefore && this.stringValue(vtodo,'x-obsidian-recurrence-when-done')==='TRUE')
-      vtodo.removeAllProperties('x-obsidian-recurrence-when-done');
     this.applyCategories(vtodo, task.tags);
     this.applyParent(vtodo, task.parentUid);
     this.applyDependencies(vtodo, task.dependencyUids, task.managedDependencyIds);
@@ -448,7 +446,7 @@ export class VTODOMapper {
       ...(description.context===undefined?{}:{linkedContext:description.context}),
       calendarLink: readCalendarLink(this.stringValue(component,'description'), this.stringValue(component,'url') || undefined),
       ...(progress===null?{}:{percentComplete:progress}),
-      ...(this.extendedFields ? { abyssProjection:interoperableProjection(this.readProjection(component)), legacyTimerProjection:['x-obsidian-time-entry','x-obsidian-tracked-ms'].some(name=>component.getAllProperties(name).some(p=>p.getParameter('x-obsidian-managed')==='TRUE')), ...this.readExtendedFields(component), recurrenceWhenDone: this.stringValue(component,'x-obsidian-recurrence-when-done') === 'TRUE', dependencyUids: this.extractDependencies(component), caldavDependencyIds: this.extractDependencies(component), abyssStartDate: this.extractDate(component, 'dtstart'), createdDate: this.localDateFromInstant(this.extractDateTime(component, 'created')) } : {}),
+      ...(this.extendedFields ? { abyssProjection:interoperableProjection(this.readProjection(component)), legacyTimerProjection:['x-obsidian-time-entry','x-obsidian-tracked-ms'].some(name=>component.getAllProperties(name).some(p=>p.getParameter('x-obsidian-managed')==='TRUE')), ...this.readExtendedFields(component), recurrenceWhenDone: false, dependencyUids: this.extractDependencies(component), caldavDependencyIds: this.extractDependencies(component), abyssStartDate: this.extractDate(component, 'dtstart'), createdDate: this.localDateFromInstant(this.extractDateTime(component, 'created')) } : {}),
       ...(parentUid ? { parentUid } : {}),
     };
   }
