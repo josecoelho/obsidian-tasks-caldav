@@ -457,8 +457,8 @@ class CalDAVSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName('Obsidian link protocol')
-			.setDesc('Native Obsidian URI or HTTPS redirect via obsid.net. Use HTTPS only if you trust the redirect service with vault names and paths.')
-			.addDropdown(dropdown => dropdown.addOption('native','Native Obsidian URI').addOption('https','HTTPS redirect')
+			.setDesc('Open directly in Obsidian or redirect via obsid.net. Use the redirect only if you trust the service with vault names and paths.')
+			.addDropdown(dropdown => dropdown.addOption('native','Open in Obsidian').addOption('https','Web redirect (HTTPS)')
 				.setValue(this.plugin.settings.obsidianLinkScheme ?? 'native')
 				.onChange(async value => {
 					if (value !== 'native' && value !== 'https') return;
