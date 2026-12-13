@@ -112,7 +112,8 @@ export function diff(
       const obsChanged = !tasksEqual(obs, base) || obsNativeChanged || obsProjectChanged;
       const calChanged = !tasksEqual(cal, base) || calNativeChanged || calProjectChanged;
       const linkChanged = obs.obsidianLinkPlacement !== undefined && cal.calendarLink !== undefined && linkProjectionDiffers({url:obs.obsidianUrl, sourceUrl:obs.obsidianSourceUrl, previousUrl:base.obsidianUrl, placement:obs.obsidianLinkPlacement, format:obs.obsidianLinkFormat ?? 'raw'}, cal.calendarLink);
-      const projectionChanged=linkChanged || (obs.abyssProjection!==undefined && projectionSignature(obs.abyssProjection)!==projectionSignature(cal.abyssProjection));
+      const contextChanged=obs.linkedContext!==undefined && (obs.linkedContext||'')!==(cal.linkedContext||'');
+      const projectionChanged=contextChanged || linkChanged || (obs.abyssProjection!==undefined && projectionSignature(obs.abyssProjection)!==projectionSignature(cal.abyssProjection));
 
       if (obsChanged && calChanged) {
         if (tasksEqual(obs, cal) && (!nativeBaseline || syncProjectionSignature(obs.abyssProjection)===syncProjectionSignature(cal.abyssProjection)) && (!projectManaged||projectSignature(obs.abyssProjection)===projectSignature(cal.abyssProjection))) {
