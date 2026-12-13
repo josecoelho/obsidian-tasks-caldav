@@ -266,9 +266,12 @@ export class VTODOMapper {
 
   /** Apply the shared status transition; preserve foreign open progress. */
   private applyStatus(vtodo: ICAL.Component, status: CommonTask['status'], isUpdate: boolean): void {
-    const plan = planStatusWrite(this.stringValue(vtodo, 'status'), status, isUpdate, this.extendedFields);
+    const rawProgress = vtodo.getFirstPropertyValue('percent-complete');
+    const plan = planStatusWrite(this.stringValue(vtodo, 'status'), status, isUpdate, this.extendedFields, typeof rawProgress === 'number' ? rawProgress : null);
     if (plan.status !== undefined) vtodo.updatePropertyWithValue('status', plan.status);
     if (plan.resetProgress) vtodo.removeAllProperties('percent-complete');
+    if (plan.progress !== undefined) vtodo.updatePropertyWithValue('percent-complete', plan.progress);
+    if (status === 'DONE') vtodo.updatePropertyWithValue('percent-complete', 100);
   }
 
   /**
