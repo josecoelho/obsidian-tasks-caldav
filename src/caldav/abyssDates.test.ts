@@ -46,3 +46,23 @@ describe('Abyss date semantics', () => {
     expect(read(m,data).createdDate).toBeUndefined();
   });
 });
+
+describe('standard date-time anchor transitions',()=>{
+  const mapper=new VTODOMapper();mapper.setExtendedFields(true);
+  it('writes matching DATE values when a second date-only anchor is added',()=>{
+    const single={...base,abyssStartDate:'2027-01-01',timeOfDay:'08:15'};
+    const wire=mapper.taskToVTODO(single,'server');
+    expect(wire).toContain('DTSTART:20270101T081500');
+    const paired=mapper.taskToVTODO({...single,dueDate:'2027-01-03'},'server',wire);
+    expect(paired).toContain('DTSTART;VALUE=DATE:20270101');
+    expect(paired).toContain('DUE;VALUE=DATE:20270103');
+  });
+  it('preserves a valid existing datetime pair and unknown vendor properties on unrelated edits',()=>{
+    const single={...base,abyssStartDate:'2027-01-01',timeOfDay:'08:15'};
+    const wire=mapper.taskToVTODO(single,'server').replace('END:VTODO','DUE:20270103T174500\r\nX-OTHER-VENDOR:keep\r\nEND:VTODO');
+    const paired=mapper.taskToVTODO({...single,title:'Edited',dueDate:'2027-01-03'},'server',wire);
+    expect(paired).toContain('DTSTART:20270101T081500');
+    expect(paired).toContain('DUE:20270103T174500');
+    expect(paired).toContain('X-OTHER-VENDOR:keep');
+  });
+});
