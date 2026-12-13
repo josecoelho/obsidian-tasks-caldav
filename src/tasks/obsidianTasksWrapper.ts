@@ -749,14 +749,18 @@ export class ObsidianTasksWrapper {
             const path=hash<0?target:target.slice(0,hash);
             const fragment=hash<0?'':target.slice(hash+1);
             const file=path?this.app.metadataCache?.getFirstLinkpathDest?.(path,sourcePath):this.app.vault.getAbstractFileByPath(sourcePath);
-            if(!(file instanceof TFile)||file.extension!=='md')continue;
+            if(!(file instanceof TFile)||file.extension!=='md'){
+                output.push('Unavailable reference: '+target.slice(0,512));
+                continue;
+            }
             const source=await this.app.vault.cachedRead(file);
             const lines=source.split(/\r?\n/);
             let section:string|undefined;
             const cache=this.app.metadataCache.getFileCache(file);
             if(!fragment) {
                 // YAML is not note context and may contain private metadata.
-                const frontmatterEnd=cache?.frontmatterPosition?.end.line;
+                const frontmatterEnd=cache?.frontmatterPosition?.end.line ?? (lines[0]?.trim()==='---'?lines.findIndex((line,index)=>index>0&&line.trim()==='---'):undefined);
+                if(frontmatterEnd===-1){output.push('Unavailable reference: '+target.slice(0,512));continue;}
                 section=lines.slice(frontmatterEnd===undefined?0:frontmatterEnd+1).join('\n');
             } else if(fragment.startsWith('^')){
                 const block=cache?.blocks?.[fragment.slice(1)];
