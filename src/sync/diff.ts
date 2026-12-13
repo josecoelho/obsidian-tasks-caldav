@@ -4,6 +4,7 @@ import { projectSignature } from '../tasks/abyssProjects';
 import { syncProjectionSignature } from '../tasks/abyssInbound';
 import { dependencySetsEqual } from './dependencies';
 import { detectRecurrenceCompletion } from '../caldav/recurrenceDetector';
+import { linkProjectionDiffers } from '../utils/obsidianDescriptionLink';
 
 /**
  * Compare two CommonTasks for equality across all synced fields.
@@ -110,7 +111,8 @@ export function diff(
       const calProjectChanged=projectManaged&&projectSignature(cal.abyssProjection)!==projectSignature(base.abyssProjection);
       const obsChanged = !tasksEqual(obs, base) || obsNativeChanged || obsProjectChanged;
       const calChanged = !tasksEqual(cal, base) || calNativeChanged || calProjectChanged;
-      const projectionChanged=obs.abyssProjection!==undefined && projectionSignature(obs.abyssProjection)!==projectionSignature(cal.abyssProjection);
+      const linkChanged = obs.obsidianLinkPlacement !== undefined && cal.calendarLink !== undefined && linkProjectionDiffers({url:obs.obsidianUrl, sourceUrl:obs.obsidianSourceUrl, previousUrl:base.obsidianUrl, placement:obs.obsidianLinkPlacement, format:obs.obsidianLinkFormat ?? 'raw'}, cal.calendarLink);
+      const projectionChanged=linkChanged || (obs.abyssProjection!==undefined && projectionSignature(obs.abyssProjection)!==projectionSignature(cal.abyssProjection));
 
       if (obsChanged && calChanged) {
         if (tasksEqual(obs, cal) && (!nativeBaseline || syncProjectionSignature(obs.abyssProjection)===syncProjectionSignature(cal.abyssProjection)) && (!projectManaged||projectSignature(obs.abyssProjection)===projectSignature(cal.abyssProjection))) {
