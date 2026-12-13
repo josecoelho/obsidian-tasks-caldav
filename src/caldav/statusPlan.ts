@@ -2,10 +2,10 @@ import type { TaskStatus } from '../sync/types';
 
 const vtodoStatuses = { TODO: 'NEEDS-ACTION', IN_PROGRESS: 'IN-PROCESS', DONE: 'COMPLETED', CANCELLED: 'CANCELLED' } as const;
 
-export function statusFromVTODO(status: string, extended = false): TaskStatus {
+export function statusFromVTODO(status: string, extended = false, progress:number|null=null): TaskStatus {
   if (status === vtodoStatuses.DONE) return 'DONE';
   if (status === vtodoStatuses.CANCELLED) return 'CANCELLED';
-  if (extended && status === vtodoStatuses.IN_PROGRESS) return 'IN_PROGRESS';
+  if (extended && (status === vtodoStatuses.IN_PROGRESS || ((!status||status===vtodoStatuses.TODO)&&progress!==null&&Number.isInteger(progress)&&progress>0&&progress<100))) return 'IN_PROGRESS';
   return 'TODO';
 }
 
@@ -15,9 +15,10 @@ export function planStatusWrite(current: string, desired: TaskStatus, isUpdate: 
   resetProgress: boolean;
   progress?: number;
 } {
-  const prior = statusFromVTODO(current, extended);
+  const prior = statusFromVTODO(current, extended,currentProgress);
   const reopen = isUpdate && (prior === 'DONE' || prior === 'CANCELLED') && (desired === 'TODO' || desired === 'IN_PROGRESS');
   if (extended && desired === 'IN_PROGRESS') {
+    if(isUpdate && current===vtodoStatuses.IN_PROGRESS)return {status:vtodoStatuses.IN_PROGRESS,resetProgress:false};
     // Manual partial progress belongs to the remote task; never replace it with a default.
     if (currentProgress !== null && Number.isInteger(currentProgress) && currentProgress > 0 && currentProgress < 100) return { status: vtodoStatuses.IN_PROGRESS, resetProgress: false };
     return { status: vtodoStatuses.IN_PROGRESS, resetProgress: false, progress: 50 };
