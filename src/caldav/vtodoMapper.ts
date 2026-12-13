@@ -159,8 +159,11 @@ export class VTODOMapper {
     this.applyReminders(vtodo,task.reminders,task.managedRemindersBefore,task.title);
     this.applyCompletion(vtodo, task.status === 'DONE' ? task.completedDate : null);
     vtodo.updatePropertyWithValue('priority', this.mapPriorityToVTODO(task.priority));
-    this.applyRecurrence(vtodo, task.recurrenceRule);
-    if (task.recurrenceWhenDone !== undefined) this.setOrRemove(vtodo,'x-obsidian-recurrence-when-done',task.recurrenceRule && task.recurrenceWhenDone ? 'TRUE' : '');
+    // Completion-relative recurrence belongs to the source provider. A standard
+    // RRULE advances from its calendar anchor, not the actual completion day.
+    this.applyRecurrence(vtodo, task.recurrenceWhenDone ? '' : task.recurrenceRule);
+    if(task.managedCompletionRelativeBefore && this.stringValue(vtodo,'x-obsidian-recurrence-when-done')==='TRUE')
+      vtodo.removeAllProperties('x-obsidian-recurrence-when-done');
     if (task.completionPolicy !== undefined) this.setOrRemove(vtodo,'x-obsidian-on-completion',task.completionPolicy ?? '');
     if (task.completionPolicyExplicit !== undefined) this.setOrRemove(vtodo,'x-obsidian-on-completion-explicit',task.completionPolicyExplicit ? 'TRUE' : '');
     this.applyCategories(vtodo, task.tags);
