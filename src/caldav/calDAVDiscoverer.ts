@@ -1,4 +1,4 @@
-import { HttpClient, ObsidianHttpClient } from './httpClient';
+import { HttpClient, rateLimitedHttpClient, CalDAVRateLimitError } from './httpClient';
 import { PROPFIND_PRINCIPAL, PROPFIND_CALENDAR_HOME, PROPFIND_CALENDARS } from './templates';
 import { resolveUrl } from './resolveUrl';
 
@@ -26,7 +26,7 @@ export class CalDAVDiscoverer {
   constructor(serverUrl: string, username: string, password: string, httpClient?: HttpClient) {
     this.serverUrl = serverUrl;
     this.authHeader = 'Basic ' + btoa(`${username}:${password}`);
-    this.httpClient = httpClient ?? new ObsidianHttpClient();
+    this.httpClient = rateLimitedHttpClient(httpClient);
   }
 
   /** Discover and return every calendar in the user's calendar home. */
@@ -59,7 +59,8 @@ export class CalDAVDiscoverer {
       if (wellKnownResponse.status === 207) {
         return await this.discoverFromPrincipal(wellKnownResponse.text, wellKnownUrl);
       }
-    } catch {
+    } catch (error) {
+      if(error instanceof CalDAVRateLimitError)throw error;
       // Well-known not supported, fall back to direct PROPFIND
     }
 
