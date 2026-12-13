@@ -131,8 +131,15 @@ export class VTODOMapper {
     const dtstart = wireStart(task);
     const clock = task.timeOfDay === undefined ? undefined : wireClock(task);
     const singleAnchor = !!dtstart !== !!task.dueDate;
-    this.applyDate(vtodo,'due',task.dueDate,singleAnchor && !dtstart ? clock : undefined);
-    this.applyDate(vtodo,'dtstart',dtstart,singleAnchor && !!dtstart ? clock : undefined);
+    // RFC 5545 requires DTSTART and DUE to use the same value type.
+    // Preserve an existing valid date-time pair; when adding a second
+    // date-only anchor do not invent its clock or emit a mixed-type pair.
+    const oldStart = vtodo.getFirstPropertyValue('dtstart');
+    const oldDue = vtodo.getFirstPropertyValue('due');
+    const existingPair = oldStart instanceof ICAL.Time && oldDue instanceof ICAL.Time && oldStart.isDate === oldDue.isDate;
+    const dateOnlyPair = (this.extendedFields || task.abyssStartDate !== undefined) && !!dtstart && !!task.dueDate && !existingPair;
+    this.applyDate(vtodo,'due',task.dueDate,singleAnchor && !dtstart ? clock : dateOnlyPair ? null : undefined);
+    this.applyDate(vtodo,'dtstart',dtstart,singleAnchor && !!dtstart ? clock : dateOnlyPair ? null : undefined);
     if (task.createdDate !== undefined) this.applyCreatedDate(vtodo, task.createdDate);
     // DUE and DURATION are mutually exclusive; an independent duration without
     // DTSTART is valid under RFC 10051 and must not be removed as an estimate.
