@@ -66,7 +66,7 @@ export class ObsidianMapper {
   private toEmojiMarkdown(task: CommonTask, syncTag?: string, globalFilter?: string): string {
     let line = task.statusSymbol !== undefined ? '- [' + task.statusSymbol + '] ' : task.status === 'DONE' ? '- [x] ' : '- [ ] ';
 
-    line += task.title + reminderMarkdown(task.reminders, task.abyssStatusSymbol!==undefined);
+    line += task.title + reminderMarkdown(task.reminders, task.abyssStatusSymbol!==undefined || task.statusSymbol!==undefined);
 
     const syncTagName = this.bareTagName(syncTag);
     const globalFilterName = this.bareTagName(globalFilter);
