@@ -76,3 +76,17 @@ REG-CONTEXT-EXCLUDED: this text must not appear in REG-04.
 4. Record failed case IDs, client name/version, and what was expected vs observed. Do not share credentials, private URLs or raw production data.
 
 Scope: project routing and multi-homing are not part of this focused test; the latter is not implemented. This note contains synthetic equivalents of R06, X02, T01, L11 and L24, not copies of the original demo rows.
+
+## Focused follow-up after the first manual run
+
+No need to rerun the entire fixture. Keep the existing IDs and test calendar.
+
+1. In plugin settings, confirm **Task source: Abyss**, **Notes format: Keep standard Markdown**, and **Include referenced note context: on**. The latter is disabled by default.
+2. Run **Preview sync (dry run - no changes)**. Under **Inputs**, filter by each REG number, expand **Full task**, and inspect the Obsidian input and calendar input's **Raw VTODO**. Share only synthetic test rows, without credentials or private calendar URLs.
+3. For REG-01/04, compare DESCRIPTION in the raw VTODO with the displayed note. REG-01 should include the native URI Markdown link for "clickable reference"; REG-04 should include REG-CONTEXT-INCLUDED, but not REG-CONTEXT-EXCLUDED. Try HTTPS protocol for synthetic links if a client strips native URI links, then inspect the planned changes and client rendering. HTTPS uses a third-party redirect; opening it discloses the synthetic vault name and path.
+4. For REG-06, verify that the VALARM contains TRIGGER with RELATED=END, REPEAT:2 and DURATION (ten minutes; equivalent ISO duration serializations are acceptable). The client may show only the first reminder.
+5. For REG-07, no RRULE is intentional. Complete it remotely, sync on the same local day, and check that exactly one new occurrence is created for tomorrow. For REG-09, verify RRULE:FREQ=WEEKLY in the raw VTODO; check the installed Nextcloud Tasks app version (recurrence UI introduced in 0.18.0). If necessary, compare a separate synthetic weekly task with both an explicit start and a later due date.
+6. For REG-10, COMMENT is separate from DESCRIPTION, and timer history stays local. For REG-11, DATE-only start/due are intentional when two date anchors are present; inspect CREATED and ESTIMATED-DURATION. For REG-12, verify DUE is DATE-TIME with 09:30 and ESTIMATED-DURATION equals one hour.
+7. REG-08 (progress) and REG-03 (link placement) still need a result if not yet tested.
+
+Observed UI outcomes are not evidence of absent wire fields. Do not edit the existing remote description just to inspect its markup; use the read-only raw report first.
