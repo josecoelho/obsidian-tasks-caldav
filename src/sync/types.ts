@@ -57,6 +57,8 @@ export interface CommonTask {
   percentComplete?: number;
   /** Transient raw VTODO for local diagnostics; never persisted. */
   wireData?: string;
+  /** Generated read-only context; deliberately distinct from editable DESCRIPTION text. */
+  linkedContext?: string;
   // Parent task's sync UID for subtask hierarchy. null/absent = top-level.
   // Maps to VTODO RELATED-TO;RELTYPE=PARENT on the CalDAV side.
   parentUid?: string | null;
