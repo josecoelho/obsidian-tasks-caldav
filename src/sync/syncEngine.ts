@@ -414,7 +414,6 @@ export class SyncEngine {
 		delete copy.abyssProjectImport;
 		delete copy.managedProjectionBefore;
 		delete copy.managedRemindersBefore;
-		delete copy.managedCompletionRelativeBefore;
 		return copy;
 	}
 
