@@ -441,10 +441,13 @@ export class VTODOMapper {
     const summary = this.stringValue(component, 'summary');
     const description=splitLinkedContext(this.stripObsidianLinks(this.stringValue(component,'description')));
     const parentUid = this.extractParent(component);
+    const rawProgress=component.getFirstPropertyValue('percent-complete');
+    const progress=typeof rawProgress==='number'?rawProgress:null;
+    const wireStatus=this.stringValue(component,'status');
 
     return {
       title: stripInlineTags(summary) || 'Untitled Task',
-      status: statusFromVTODO(this.stringValue(component, 'status') || 'NEEDS-ACTION', this.extendedFields),
+      status: statusFromVTODO(wireStatus, this.extendedFields,progress),
       dueDate: this.extractDate(component, 'due'),
       scheduledDate: this.extendedFields && this.stringValue(component, 'x-obsidian-dtstart-role') === 'START' ? this.readDateExtension(component, 'x-obsidian-scheduled-date') : this.extractDate(component, 'dtstart'),
       startDate: null,
@@ -456,7 +459,7 @@ export class VTODOMapper {
       ...(this.readReminders(component).length?{reminders:this.readReminders(component)}:{}),
       ...(description.context===undefined?{}:{linkedContext:description.context}),
       calendarLink: readCalendarLink(this.stringValue(component,'description'), this.stringValue(component,'url') || undefined),
-      ...(typeof component.getFirstPropertyValue('percent-complete') === 'number' ? { percentComplete: Number(component.getFirstPropertyValue('percent-complete')) } : {}),
+      ...(progress===null?{}:{percentComplete:progress}),
       ...(this.extendedFields ? { abyssProjection:interoperableProjection(this.readProjection(component)), legacyTimerProjection:['x-obsidian-time-entry','x-obsidian-tracked-ms'].some(name=>component.getAllProperties(name).some(p=>p.getParameter('x-obsidian-managed')==='TRUE')), ...this.readExtendedFields(component), recurrenceWhenDone: this.stringValue(component,'x-obsidian-recurrence-when-done') === 'TRUE', completionPolicy: this.readCompletionPolicy(component), completionPolicyExplicit: this.stringValue(component,'x-obsidian-on-completion-explicit') === 'TRUE', dependencyUids: this.extractDependencies(component), caldavDependencyIds: this.extractDependencies(component), abyssStatusSymbol: decodeAbyssSymbol(this.stringValue(component, 'x-obsidian-status-symbol')), abyssStartDate: this.stringValue(component, 'x-obsidian-dtstart-role') === 'START' ? this.extractDate(component, 'dtstart') : null, createdDate: this.localDateFromInstant(this.extractDateTime(component, 'created')), cancelledDate: this.readDateExtension(component, 'x-obsidian-cancelled-date') } : {}),
       ...(parentUid ? { parentUid } : {}),
     };
