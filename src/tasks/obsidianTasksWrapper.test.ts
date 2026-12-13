@@ -1181,3 +1181,54 @@ describe('referenced context privacy and missing targets',()=>{
         expect(await wrapper.readLinkedContext('Task.md','![[Context]]')).toBe('Unavailable reference: Context');
     });
 });
+
+describe('linked context resolution and bounds',()=>{
+    const fileFor=(name:string,extension='md')=>{const file=new MockTFile(name+'.'+extension);file.extension=extension;return file;};
+    const context=fileFor('Folder/Context');
+    const self=fileFor('Task');
+    const image=fileFor('Image','png');
+    const line=(n:number)=>({line:n,col:0,offset:0});
+    const position=(start:number,end=start)=>({start:line(start),end:line(end)});
+    const headings=[{heading:'Top',level:1,position:position(0)},{heading:'Child',level:2,position:position(2)},{heading:'Next',level:1,position:position(4)},{heading:'Repeat',level:2,position:position(6)},{heading:'Repeat',level:2,position:position(8)}];
+    function makeWrapper(source='# Top\nVisible\n## Child\nNested text\n# Next\nOther\n## Repeat\nFirst\n## Repeat\nSecond',cache:unknown={headings,blocks:{block:{position:position(1,3)}}}){
+        const app={vault:{getName:()=> 'Vault name',cachedRead:jest.fn().mockResolvedValue(source),getAbstractFileByPath:jest.fn().mockReturnValue(self)},metadataCache:{getFirstLinkpathDest:jest.fn((path:string)=>path==='Context'?context:path==='Image'?image:null),getFileCache:jest.fn().mockReturnValue(cache)}};
+        return {wrapper:new ObsidianTasksWrapper(app as unknown as App),app};
+    }
+    test('resolves heading, block, same-file references and native/HTTPS links',async()=>{
+        const {wrapper,app}=makeWrapper();
+        expect(wrapper.resolveWikiLink('Task.md','Context#Top')).toContain('file=Folder%2FContext.md%23Top');
+        expect(wrapper.resolveWikiLink('Task.md','#^block','https')).toContain('https://obsid.net/');
+        expect(wrapper.resolveWikiLink('Task.md','Missing')).toBeUndefined();
+        const result=await wrapper.readLinkedContext('Task.md','![[Context#Top]] ![[Context#^block]] ![[#Child]]');
+        expect(result).toContain('Reference: Context#Top\n# Top\nVisible\n## Child\nNested text');
+        expect(result).not.toContain('# Next');
+        expect(result).toContain('Reference: Context#^block\nVisible\n## Child\nNested text');
+        expect(result).toContain('Reference: #Child\n## Child\nNested text');
+        expect(app.vault.getAbstractFileByPath).toHaveBeenCalledWith('Task.md');
+    });
+    test('rejects ambiguous headings, missing blocks and binary files',async()=>{
+        const {wrapper,app}=makeWrapper();
+        const result=await wrapper.readLinkedContext('Task.md','![[Context#Repeat]] ![[Context#Missing]] ![[Context#^missing]] ![[Image]]');
+        for(const target of ['Context#Repeat','Context#Missing','Context#^missing','Image'])expect(result).toContain('Unavailable reference: '+target);
+        expect(app.vault.cachedRead).toHaveBeenCalledTimes(3);
+    });
+    test('includes final heading to end of file',async()=>{
+        const {wrapper}=makeWrapper('# Last\nEnd',{headings:[{heading:'Last',level:1,position:position(0)}]});
+        expect(await wrapper.readLinkedContext('Task.md','![[Context#Last]]')).toContain('# Last\nEnd');
+    });
+    test('honors indexed frontmatter and no-context default',async()=>{
+        const {wrapper}=makeWrapper('---\nsecret: value\n---\nPublic',{frontmatterPosition:position(0,2)});
+        expect(await wrapper.readLinkedContext('Task.md','No embed')).toBe('');
+        expect(await wrapper.readLinkedContext('Task.md','![[Context]]')).toBe('Reference: Context\nPublic');
+    });
+    test('caps expansion and number of references',async()=>{
+        const {wrapper}=makeWrapper('x'.repeat(35000),{});
+        const result=await wrapper.readLinkedContext('Task.md','![[Context]] ![[Context#Later]]');
+        expect(result).toContain('[Context truncated]');
+        expect(result.length).toBeLessThan(32100);
+        const tooMany=Array.from({length:10},(_,i)=>'![[Missing'+i+']]').join(' ');
+        const unavailable=await wrapper.readLinkedContext('Task.md',tooMany);
+        expect(unavailable).toContain('[Additional references omitted]');
+        expect(unavailable).not.toContain('Missing8');
+    });
+});
