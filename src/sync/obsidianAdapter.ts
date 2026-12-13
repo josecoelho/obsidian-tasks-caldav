@@ -14,6 +14,7 @@ import { projectIdentity, projectSignature } from '../tasks/abyssProjects';
 import { mergeReferenceBody, referenceEntries, referenceSignature } from '../tasks/abyssReferences';
 import { generateTaskId } from "../utils/taskIdGenerator";
 import { stripTagIdentifier } from "../utils/tagIdentifier";
+import { buildObsidianUrl, type ObsidianLinkScheme, type ObsidianLinkPlacement, type ObsidianLinkFormat } from "../utils/obsidianDescriptionLink";
 
 export type { TaskWithBody } from "../tasks/obsidianTasksWrapper";
 
@@ -26,6 +27,9 @@ export interface ObsidianSyncSettings {
 	newTasksDestination: string;
 	newTasksSection?: string;
 	includeObsidianLink?: boolean;
+	obsidianLinkScheme?: ObsidianLinkScheme;
+	obsidianLinkPlacement?: ObsidianLinkPlacement;
+	obsidianLinkFormat?: ObsidianLinkFormat;
 	notesCleaning?: NotesCleaning;
 	// Called at normalize time so vault renames are picked up without reconstructing the adapter.
 	getVaultName?: () => string;
@@ -125,11 +129,12 @@ export class ObsidianAdapter {
 			common.title = cleanTitle(common.title) || "Untitled Task";
 			common.body = cleanNotes(common.body, this.settings.notesCleaning);
 
-			if (this.settings.includeObsidianLink && this.settings.getVaultName) {
-				common.obsidianUrl = this.buildObsidianUrl(
-					this.settings.getVaultName(),
-					task.taskLocation.path,
-				);
+			if (this.settings.getVaultName) {
+				const vault = this.settings.getVaultName();
+				common.obsidianSourceUrl = buildObsidianUrl(vault, task.taskLocation.path);
+				common.obsidianLinkPlacement = this.settings.includeObsidianLink ? this.settings.obsidianLinkPlacement ?? 'both' : 'none';
+				common.obsidianLinkFormat = this.settings.obsidianLinkFormat ?? 'raw';
+				if (common.obsidianLinkPlacement !== 'none') common.obsidianUrl = buildObsidianUrl(vault, task.taskLocation.path, this.settings.obsidianLinkScheme);
 			}
 
 			tasks.push(common);
@@ -164,9 +169,6 @@ export class ObsidianAdapter {
 		return tasks;
 	}
 
-	private buildObsidianUrl(vaultName: string, filePath: string): string {
-		return `obsidian://open?vault=${encodeURIComponent(vaultName)}&file=${encodeURIComponent(filePath)}`;
-	}
 
 	/**
 	 * Apply sync changes to the Obsidian vault (creates, updates, deletes).
