@@ -9,6 +9,7 @@ export interface CalendarObject {
 }
 
 import ICAL from 'ical.js';
+import { encodeAlarm, decodeAlarm, type AlarmSpec } from '../utils/reminders';
 import { appendLinkedContext, splitLinkedContext } from '../utils/linkedContext';
 import { planStatusWrite, statusFromVTODO, encodeAbyssSymbol, decodeAbyssSymbol } from './statusPlan';
 import { projectionSignature, type AbyssWireProperty } from '../tasks/abyssProjection';
@@ -118,7 +119,6 @@ export class VTODOMapper {
     }
 
     this.applyStatus(vtodo, task.status, isUpdate);
-    this.applyReminders(vtodo,task.reminders,task.managedRemindersBefore,task.title);
     this.applyProjection(vtodo,task.abyssProjection,task.managedProjectionBefore,task.abyssProjectImport===true);
     if (task.abyssStatusSymbol !== undefined) this.setOrRemove(vtodo, 'x-obsidian-status-symbol', encodeAbyssSymbol(task.abyssStatusSymbol));
     // DUE and DTSTART carry the plugin's date-only values; DTSTART is the
@@ -156,6 +156,7 @@ export class VTODOMapper {
         vtodo.updatePropertyWithValue('estimated-duration', ICAL.Duration.fromSeconds(task.durationMinutes * 60).toString());
       }
     }
+    this.applyReminders(vtodo,task.reminders,task.managedRemindersBefore,task.title);
     this.applyCompletion(vtodo, task.status === 'DONE' ? task.completedDate : null);
     vtodo.updatePropertyWithValue('priority', this.mapPriorityToVTODO(task.priority));
     this.applyRecurrence(vtodo, task.recurrenceRule);
@@ -167,18 +168,32 @@ export class VTODOMapper {
     this.applyDependencies(vtodo, task.dependencyUids, task.managedDependencyIds);
   }
 
-  /** Manage only simple absolute DISPLAY alarms. Relative, repeating and foreign
-   * alarm metadata remain intact in the existing component tree. */
-  private absoluteAlarm(alarm:ICAL.Component):string|undefined {
+  /** Read standard DISPLAY alarms only when their semantics can be represented.
+   * Other actions, unknown parameters and richer metadata remain server-owned. */
+  private supportedAlarm(alarm:ICAL.Component):string|undefined {
     if(String(alarm.getFirstPropertyValue('action')).toUpperCase()!=='DISPLAY')return undefined;
-    if(alarm.getAllProperties().some(p=>!['action','trigger','description'].includes(p.name)))return undefined;
-    const trigger=alarm.getFirstPropertyValue('trigger');
-    if(!(trigger instanceof ICAL.Time)||trigger.isDate||!trigger.toString().endsWith('Z'))return undefined;
-    return trigger.toJSDate().toISOString();
+    if(alarm.getAllProperties().some(p=>!['action','trigger','description','repeat','duration'].includes(p.name)))return undefined;
+    const triggerProperty=alarm.getFirstProperty('trigger');
+    const trigger=triggerProperty?.getFirstValue();
+    if(!triggerProperty||Object.keys(triggerProperty.jCal[1] as object).some(k=>k!=='related'))return undefined;
+    let spec:AlarmSpec;
+    if(trigger instanceof ICAL.Time&&!trigger.isDate&&trigger.toString().endsWith('Z')){
+      spec={at:trigger.toJSDate().toISOString()};
+    }else if(trigger instanceof ICAL.Duration){
+      const related=String(triggerProperty.getParameter('related')??'START').toUpperCase();
+      if(related!=='START'&&related!=='END')return undefined;
+      spec={relative:related==='END'?'due':'start',seconds:trigger.toSeconds()};
+    }else return undefined;
+    const repeat=alarm.getFirstPropertyValue('repeat'),duration=alarm.getFirstPropertyValue('duration');
+    if(repeat!==null||duration!==null){
+      if(typeof repeat!=='number'||!Number.isSafeInteger(repeat)||repeat<=0||!(duration instanceof ICAL.Duration)||duration.toSeconds()<=0)return undefined;
+      spec.repeat=repeat;spec.interval=duration.toSeconds();
+    }
+    return encodeAlarm(spec);
   }
 
   private readReminders(component:ICAL.Component):string[]{
-    return [...new Set(component.getAllSubcomponents('valarm').map(a=>this.absoluteAlarm(a)).filter((v):v is string=>!!v))].sort();
+    return [...new Set(component.getAllSubcomponents('valarm').map(a=>this.supportedAlarm(a)).filter((v):v is string=>!!v))].sort();
   }
 
   private applyReminders(component:ICAL.Component, desired:string[]|undefined, baseline:string[]|undefined, title:string):void{
@@ -187,22 +202,36 @@ export class VTODOMapper {
     const prior=new Set(baseline??[]);
     const present=new Set<string>();
     for(const alarm of component.getAllSubcomponents('valarm')){
-      const instant=this.absoluteAlarm(alarm);
-      if(!instant)continue;
-      if(prior.has(instant)&&!wanted.has(instant)) component.removeSubcomponent(alarm);
-      else present.add(instant);
+      const value=this.supportedAlarm(alarm);
+      if(!value)continue;
+      if(prior.has(value)&&!wanted.has(value)) component.removeSubcomponent(alarm);
+      else present.add(value);
     }
-    for(const instant of wanted){
-      if(present.has(instant))continue;
-      const date=new Date(instant);
-      if(!Number.isFinite(date.getTime()))continue;
+    for(const value of wanted){
+      if(present.has(value))continue;
+      const spec=decodeAlarm(value);
+      if(!spec)throw new Error('Invalid reminder: '+value);
       const alarm=new ICAL.Component('valarm');
       alarm.updatePropertyWithValue('action','DISPLAY');
       const trigger=new ICAL.Property('trigger');
-      trigger.resetType('date-time');
-      trigger.setValue(ICAL.Time.fromJSDate(date,true));
+      if('at' in spec){
+        trigger.resetType('date-time');
+        trigger.setValue(ICAL.Time.fromJSDate(new Date(spec.at),true));
+      }else{
+        const start=component.getFirstPropertyValue('dtstart');
+        const end=component.getFirstPropertyValue('due');
+        if(spec.relative==='start'&&!start)throw new Error('Relative start reminder requires DTSTART');
+        if(spec.relative==='due'&&!end&&!(start&&component.getFirstPropertyValue('duration')))throw new Error('Relative due reminder requires DUE or DTSTART with DURATION');
+        trigger.resetType('duration');
+        trigger.setParameter('related',spec.relative==='due'?'END':'START');
+        trigger.setValue(ICAL.Duration.fromSeconds(spec.seconds));
+      }
       alarm.addProperty(trigger);
       alarm.updatePropertyWithValue('description',title);
+      if(spec.repeat&&spec.interval){
+        alarm.updatePropertyWithValue('repeat',spec.repeat);
+        alarm.updatePropertyWithValue('duration',ICAL.Duration.fromSeconds(spec.interval));
+      }
       component.addSubcomponent(alarm);
     }
   }
