@@ -182,7 +182,7 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
     expect(new Set(ids).size).toBe(2);
   });
 
-  it('exports native comment, tracked session and reference metadata without losing it on remote edit', async function () {
+  it('exports native comment and references while retaining sessions locally', async function () {
     if(!abyss) this.skip();
     const title='Fork rich metadata check';
     await browser.executeObsidian(async ({app},name)=>{
@@ -200,7 +200,7 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
     expect(row).toBeTruthy();
     expect(String(row!.todo.getFirstPropertyValue('description'))).toContain('Native description');
     expect(row!.todo.getAllProperties('comment').map(p=>p.getFirstValue())).toContain('Native comment');
-    expect(row!.todo.getFirstPropertyValue('x-obsidian-tracked-ms')).toBe('3600000');
+    expect(row!.todo.getFirstPropertyValue('x-obsidian-tracked-ms')).toBeNull();
     expect(row!.todo.getAllProperties('link').map(p=>p.getFirstValue())).toContain('https://example.org/ref');
     row!.todo.updatePropertyWithValue('description','Updated native description');
     await putVtodo(calendarName,String(row!.todo.getFirstPropertyValue('uid')),row!.root.toString());
@@ -213,7 +213,7 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
     await syncNow();
     const finalRows=(await serverTasks(calendarName)).filter(x=>String(x.todo.getFirstPropertyValue('summary')).includes(title));
     expect(finalRows).toHaveLength(1);
-    expect(finalRows[0].todo.getFirstPropertyValue('x-obsidian-tracked-ms')).toBe('3600000');
+    expect(finalRows[0].todo.getFirstPropertyValue('x-obsidian-tracked-ms')).toBeNull();
   });
 
   it('honors keep/delete completion policies without recreating a removed original', async function () {
@@ -246,7 +246,7 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
     expect((await serverTasks(calendarName)).filter(x=>x.todo.getFirstPropertyValue('summary')===remove)).toHaveLength(0);
   });
 
-  it('pulls edited comments, imported standard comments and closed sessions with exact native readback', async function () {
+  it('pulls edited standard comments without importing private timer extensions', async function () {
     if(!abyss) this.skip();
     const title='Fork rich metadata check';
     const row=(await serverTasks(calendarName)).find(x=>String(x.todo.getFirstPropertyValue('summary')).includes(title));
@@ -261,12 +261,14 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
     const content=()=>browser.executeObsidian(async ({app})=>app.vault.read(app.vault.getAbstractFileByPath('Rich.md') as any));
     expect(await content()).toContain('2026-12-12: Edited native comment');
     expect(await content()).toContain('External calendar comment');
-    expect(await content()).toContain('2026-12-12T11:00:00.000Z');
+    expect(await content()).not.toContain('2026-12-12T11:00:00.000Z');
+    expect(await content()).toContain('2026-12-12T09:00:00Z');
     expect(await content()).not.toContain('2026-12-12: Native comment');
     await syncNow();
     const finalRow=(await serverTasks(calendarName)).find(x=>String(x.todo.getFirstPropertyValue('summary')).includes(title))!;
     expect(finalRow.todo.getAllProperties('comment').filter(p=>p.getFirstValue()==='External calendar comment')).toHaveLength(1);
-    expect(finalRow.todo.getFirstPropertyValue('x-obsidian-tracked-ms')).toBe('5400000');
+    expect(finalRow.todo.getFirstPropertyValue('x-obsidian-tracked-ms')).toBeNull();
+    expect(finalRow.todo.getFirstPropertyValue('x-obsidian-time-entry')).toBeTruthy();
   });
 
   it('imports safe external references and attachments into the native description without embedding',async function(){
@@ -473,7 +475,8 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
     await waitForProvider(title);
     await syncNow();
     const row=(await serverTasks(calendarName)).find(x=>x.todo.getFirstPropertyValue('summary')===title)!;
-    expect(row.todo.getFirstPropertyValue('x-obsidian-recurrence-when-done')).toBe('TRUE');
+    expect(row.todo.getFirstPropertyValue('x-obsidian-recurrence-when-done')).toBeNull();
+    expect(row.todo.getFirstPropertyValue('rrule')).toBeNull();
     row.todo.updatePropertyWithValue('due',ICAL.Time.fromDateString('2027-01-04'));
     await putVtodo(calendarName,String(row.todo.getFirstPropertyValue('uid')),row.root.toString());
     await syncNow();await syncNow();
