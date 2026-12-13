@@ -1,3 +1,4 @@
+import { reminderSignature } from '../utils/reminders';
 import { CommonTask, Changeset, SyncChange, Conflict, ConflictStrategy } from './types';
 import { projectionSignature } from '../tasks/abyssProjection';
 import { projectSignature } from '../tasks/abyssProjects';
@@ -30,6 +31,7 @@ export function tasksEqual(a: CommonTask, b: CommonTask): boolean {
     (a.completionPolicy ?? 'keep') === (b.completionPolicy ?? 'keep') &&
     (a.completionPolicyExplicit ?? false) === (b.completionPolicyExplicit ?? false) &&
     a.body === b.body &&
+    reminderSignature(a.reminders) === reminderSignature(b.reminders) &&
     (a.parentUid ?? null) === (b.parentUid ?? null) &&
     dependencySetsEqual(a.dependencyUids,b.dependencyUids) &&
     a.tags.length === b.tags.length &&
