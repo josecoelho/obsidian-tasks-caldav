@@ -13,6 +13,7 @@ import { nativeEntries, nativeEntryRows, nativeEntrySignature } from '../tasks/a
 import { projectIdentity, projectSignature } from '../tasks/abyssProjects';
 import { mergeReferenceBody, referenceEntries, referenceSignature } from '../tasks/abyssReferences';
 import { generateTaskId } from "../utils/taskIdGenerator";
+import { canCompleteRelativeToday } from '../utils/relativeCompletion';
 import { stripTagIdentifier } from "../utils/tagIdentifier";
 import { buildObsidianUrl, type ObsidianLinkScheme, type ObsidianLinkPlacement, type ObsidianLinkFormat } from "../utils/obsidianDescriptionLink";
 
@@ -323,6 +324,10 @@ export class ObsidianAdapter {
 							this.wrapper.findTaskById(change.task.uid);
 						if (!existingTask) continue;
 
+						// Provider completion APIs use today's local date, not a supplied historical instant.
+						if (change.task.recurrenceWhenDone && change.task.status === 'DONE' && !canCompleteRelativeToday(change.task.completedDate)) {
+							throw new Error('Completion-relative recurrence requires the actual completion day. The provider cannot replay a historical or unspecified completion date; resolve this occurrence in Obsidian before syncing.');
+						}
 						if (existingTask.abyssSource) {
 							const outcome = await this.wrapper.applyAbyssStatus(existingTask, 'DONE', true);
 							// A completed VTODO is the old occurrence; retain its identity.
