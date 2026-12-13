@@ -55,6 +55,10 @@ export interface CommonTask {
   calendarLink?: CalendarLinkProjection;
   /** Observed remote progress, not an instruction to overwrite a manually set percent. */
   percentComplete?: number;
+  /** Explicit absolute DISPLAY alarms as UTC ISO instants. */
+  reminders?: string[];
+  /** Previously synced alarms eligible for removal; never persisted. */
+  managedRemindersBefore?: string[];
   /** Transient raw VTODO for local diagnostics; never persisted. */
   wireData?: string;
   /** Generated read-only context; deliberately distinct from editable DESCRIPTION text. */
