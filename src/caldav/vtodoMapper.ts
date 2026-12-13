@@ -119,6 +119,11 @@ export class VTODOMapper {
       this.setOrRemove(vtodo, 'description', this.buildDescription(projectedBody, task.obsidianUrl));
     }
 
+    // Retire only our known pre-release scalar properties on a normal Abyss write.
+    // No compatibility read or automatic calendar-wide migration is needed.
+    if (this.extendedFields || task.abyssStartDate !== undefined) {
+      for (const name of ['x-obsidian-status-symbol','x-obsidian-dtstart-role','x-obsidian-scheduled-date','x-obsidian-time','x-obsidian-cancelled-date','x-obsidian-duration','x-obsidian-estimate-managed','x-obsidian-on-completion','x-obsidian-on-completion-explicit']) vtodo.removeAllProperties(name);
+    }
     this.applyStatus(vtodo, task.status, isUpdate);
     this.applyProjection(vtodo,task.abyssProjection,task.managedProjectionBefore,task.abyssProjectImport===true);
     // DTSTART is the standard earliest-start anchor. A separate planned date
@@ -129,10 +134,12 @@ export class VTODOMapper {
     this.applyDate(vtodo,'due',task.dueDate,singleAnchor && !dtstart ? clock : undefined);
     this.applyDate(vtodo,'dtstart',dtstart,singleAnchor && !!dtstart ? clock : undefined);
     if (task.createdDate !== undefined) this.applyCreatedDate(vtodo, task.createdDate);
+    // DUE and DURATION are mutually exclusive; an independent duration without
+    // DTSTART is valid under RFC 10051 and must not be removed as an estimate.
+    if (task.dueDate) vtodo.removeAllProperties('duration');
     if (task.durationMinutes !== undefined) {
       // RFC 10051: effort is not a deadline window. DURATION is never read as an estimate.
       vtodo.removeAllProperties('estimated-duration');
-      if (task.dueDate) vtodo.removeAllProperties('duration');
       if (task.durationMinutes && task.durationMinutes > 0) {
         // ical.js versions predating RFC 10051 treat this property as unknown.
         // Its canonical wire value is a duration, not a quoted/text-escaped field.
