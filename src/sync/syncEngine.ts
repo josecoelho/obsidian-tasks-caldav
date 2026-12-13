@@ -72,6 +72,7 @@ export class SyncEngine {
 			obsidianLinkPlacement: settings.obsidianLinkPlacement,
 			obsidianLinkFormat: settings.obsidianLinkFormat,
 			notesCleaning: settings.notesCleaning,
+			includeLinkedContext: settings.includeLinkedContext,
 			getVaultName: () => app.vault.getName(),
 		});
 	}
