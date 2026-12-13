@@ -25,6 +25,11 @@ export interface AbyssProject {
   tags: readonly string[];
   fields: readonly {fieldId:string;state:string;value?:unknown}[];
 }
+/** Time logs are native local metadata; no verified external CalDAV consumer. */
+export function isLocalTimerProperty(p:AbyssWireProperty):boolean {
+  return p.name==='x-obsidian-time-entry'||p.name==='x-obsidian-tracked-ms';
+}
+export function interoperableProjection(values:readonly AbyssWireProperty[]):AbyssWireProperty[]{return values.filter(p=>!isLocalTimerProperty(p));}
 export function projectionSignature(properties: readonly AbyssWireProperty[] = []): string {
   return JSON.stringify(properties.map(p=>JSON.stringify([p.name,p.type,p.value,p.timestamp ?? ''])).sort());
 }
