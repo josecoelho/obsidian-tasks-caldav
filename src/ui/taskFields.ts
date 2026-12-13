@@ -35,3 +35,17 @@ export function changedTaskFields(before:CommonTask, after:CommonTask): string[]
   return tableTaskFields.filter(field=>!['uid','caldavId','caldavParentId','caldavDependencyIds','calendarLink'].includes(field.key)
     && taskFieldValue(before,field.key)!==taskFieldValue(after,field.key)).map(field=>field.label);
 }
+
+/** Share diagnostics without task text, IDs, dates, URLs, credentials or raw payloads. */
+export function redactedTask(task:CommonTask):Record<string,string|number|boolean>{
+  const fields:Record<string,string|number|boolean>={};
+  for(const field of taskFields){
+    const value=task[field.key];
+    if(value===undefined)fields[field.label]='not supplied';
+    else if(value===null||value==='')fields[field.label]='empty';
+    else if(['status','priority','percentComplete','recurrenceWhenDone','durationMinutes','completionPolicy','obsidianLinkPlacement','obsidianLinkFormat'].includes(field.key)&&(typeof value==='number'||typeof value==='boolean'||typeof value==='string'))fields[field.label]=value;
+    else if(Array.isArray(value))fields[field.label]=value.length;
+    else fields[field.label]='present';
+  }
+  return fields;
+}
