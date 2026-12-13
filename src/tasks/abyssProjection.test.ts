@@ -1,4 +1,4 @@
-import { projectProperties, externalLinkProperties, projectionSignature } from './abyssProjection';
+import { projectProperties, externalLinkProperties, projectionSignature, interoperableProjection } from './abyssProjection';
 import { VTODOMapper } from '../caldav/vtodoMapper';
 import { diff } from '../sync/diff';
 import type { CommonTask } from '../sync/types';
@@ -17,7 +17,9 @@ describe('Abyss wire metadata',()=>{
     expect(wire).toContain('REFID;');
     expect(wire).not.toContain('private.txt');
     const remote=mapper.vtodoToTask({url:'a',data:wire});
-    expect(projectionSignature(remote.abyssProjection)).toEqual(projectionSignature(values));
+    expect(projectionSignature(remote.abyssProjection)).toEqual(projectionSignature(interoperableProjection(values)));
+    expect(wire).not.toContain('X-OBSIDIAN-TIME-ENTRY');
+    expect(wire).not.toContain('X-OBSIDIAN-TRACKED-MS');
     expect(values.find(v=>v.name==='x-obsidian-tracked-ms')?.value).toBe('60000');
   });
   it('removes only plugin-owned properties when source metadata is cleared',()=>{
@@ -29,10 +31,11 @@ describe('Abyss wire metadata',()=>{
     expect(mapper.vtodoToTask({url:'a',data:updated}).abyssProjection).toEqual([{name:'comment',type:'text',value:'Foreign comment'},{name:'attach',type:'uri',value:'https://example.org/foreign'}]);
   });
   it('pushes changed projections without a false content conflict and is idempotent',()=>{
-    const local={...base,abyssProjection:values};
+    const wireValues=interoperableProjection(values);
+    const local={...base,abyssProjection:wireValues};
     const remote={...base,abyssProjection:[]};
     expect(diff([local],[remote],[base],'caldav-wins').toCalDAV).toHaveLength(1);
-    expect(diff([local],[{...base,abyssProjection:[...values].reverse()}],[base],'caldav-wins').toCalDAV).toHaveLength(0);
+    expect(diff([local],[{...base,abyssProjection:[...wireValues].reverse()}],[base],'caldav-wins').toCalDAV).toHaveLength(0);
     const edit={...remote,title:'Remote edit'};
     const changes=diff([local],[edit],[base],'caldav-wins');
     expect(changes.toObsidian).toHaveLength(1);
@@ -64,4 +67,15 @@ describe('Abyss wire metadata',()=>{
     const wire=mapper.taskToVTODO({...base,abyssProjection:values},'a');
     expect(mapper.taskToVTODO(base,'a',wire)).toContain('COMMENT;');
   });
+});
+
+test('removes explicitly owned old timer data but preserves unowned extensions',()=>{
+  const mapper=new VTODOMapper();mapper.setExtendedFields(true);
+  const old=mapper.taskToVTODO(base,'a').replace('END:VTODO','X-OBSIDIAN-TRACKED-MS;X-OBSIDIAN-MANAGED=TRUE:60000\r\nX-OBSIDIAN-TIME-ENTRY:foreign\r\nEND:VTODO');
+  const actual=mapper.vtodoToTask({url:'a',data:old});
+  expect(actual.legacyTimerProjection).toBe(true);
+  expect(actual.abyssProjection).toEqual([]);
+  const updated=mapper.taskToVTODO({...base,abyssProjection:[]},'a',old);
+  expect(updated).not.toContain('X-OBSIDIAN-TRACKED-MS');
+  expect(updated).toContain('X-OBSIDIAN-TIME-ENTRY:foreign');
 });
