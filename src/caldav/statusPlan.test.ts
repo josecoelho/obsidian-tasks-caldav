@@ -17,5 +17,14 @@ describe('CalDAV status transition contract', () => {
 
  describe('Abyss explicit IN-PROCESS transitions', () => {
   it('distinguishes in-progress only in extended mode', () => { expect(statusFromVTODO('IN-PROCESS', true)).toBe('IN_PROGRESS'); expect(statusFromVTODO('IN-PROCESS')).toBe('TODO'); });
-  it('keeps ongoing progress and resets stale progress on explicit reopening', () => { expect(planStatusWrite('IN-PROCESS','IN_PROGRESS',true,true)).toEqual({status:'IN-PROCESS',resetProgress:false}); expect(planStatusWrite('IN-PROCESS','TODO',true,true)).toEqual({status:'NEEDS-ACTION',resetProgress:true}); expect(planStatusWrite('COMPLETED','IN_PROGRESS',true,true)).toEqual({status:'IN-PROCESS',resetProgress:true}); });
+  it('keeps ongoing progress and resets stale progress on explicit reopening', () => { expect(planStatusWrite('IN-PROCESS','IN_PROGRESS',true,true,37)).toEqual({status:'IN-PROCESS',resetProgress:false}); expect(planStatusWrite('IN-PROCESS','TODO',true,true)).toEqual({status:'NEEDS-ACTION',resetProgress:true}); expect(planStatusWrite('COMPLETED','IN_PROGRESS',true,true,100)).toEqual({status:'IN-PROCESS',resetProgress:false,progress:50}); });
+ });
+
+ describe('standard partial progress', () => {
+  it.each([null, 0, 100])('defaults to 50 for %s on an in-progress write', value => {
+    expect(planStatusWrite('NEEDS-ACTION', 'IN_PROGRESS', true, true, value).progress).toBe(50);
+  });
+  it.each([1, 37, 50, 99])('never overrides manually set %s percent', value => {
+    expect(planStatusWrite('IN-PROCESS', 'IN_PROGRESS', true, true, value)).toEqual({status:'IN-PROCESS',resetProgress:false});
+  });
  });
