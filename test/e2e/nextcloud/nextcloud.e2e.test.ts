@@ -171,3 +171,34 @@ describe('Nextcloud sync: full adapter cycle (issue #64)', () => {
     expect(mapper.vtodoToTask(vtodos3[0]).title).toBe('Updated from Obsidian');
   });
 });
+
+describe('Nextcloud: interoperable live-demo fields',()=>{
+  it('round-trips multiple standard alarms, links and progress without changing manual progress',async()=>{
+    const client=makeClient();
+    const adapter=new CalDAVAdapter(client);
+    adapter.setExtendedFields(true);
+    await client.connect();
+    const task:CommonTask={
+      uid:'nc-live-'+Date.now(),title:'Task ~~obsolete~~',status:'IN_PROGRESS',dueDate:'2027-01-03',startDate:null,scheduledDate:'2027-01-02',completedDate:null,priority:'medium',tags:[],recurrenceRule:'',body:'[Reference](https://example.com/)',
+      reminders:['2027-01-02T09:00:00.000Z','due:-900|2|600'],
+      obsidianUrl:'obsidian://open?vault=Demo&file=Task.md',obsidianLinkPlacement:'both',obsidianLinkFormat:'markdown',
+    };
+    await adapter.applyChanges([{type:'create',task}],emptyIdMapping);
+    const raw=await client.fetchVTODOByUID(task.uid);
+    expect(raw?.data).toContain('PERCENT-COMPLETE:50');
+    expect(raw?.data).toContain('BEGIN:VALARM');
+    expect(raw?.data).toContain('RELATED=END');
+    expect(raw?.data).toContain('REPEAT:2');
+    expect(raw?.data).toContain('URL:obsidian://open');
+    const remote=adapter.toCommonTask(raw!,task.uid);
+    expect(remote.reminders?.sort()).toEqual(task.reminders?.sort());
+    await client.updateVTODO(raw!,raw!.data.replace('PERCENT-COMPLETE:50','PERCENT-COMPLETE:37'));
+    await adapter.applyChanges([{type:'update',task:{...task,title:'Updated title',obsidianLinkPlacement:'description'},previousVersion:task}],emptyIdMapping);
+    const final=await client.fetchVTODOByUID(task.uid);
+    const finalTask=adapter.toCommonTask(final!,task.uid);
+    expect(finalTask.percentComplete).toBe(37);
+    expect(finalTask.reminders?.sort()).toEqual(task.reminders?.sort());
+    expect(finalTask.calendarLink?.url).toBeUndefined();
+    expect(finalTask.calendarLink?.descriptionUrl).toBe(task.obsidianUrl);
+  });
+});
