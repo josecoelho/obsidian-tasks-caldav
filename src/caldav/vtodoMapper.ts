@@ -9,6 +9,7 @@ export interface CalendarObject {
 }
 
 import ICAL from 'ical.js';
+import { appendLinkedContext, splitLinkedContext } from '../utils/linkedContext';
 import { planStatusWrite, statusFromVTODO, encodeAbyssSymbol, decodeAbyssSymbol } from './statusPlan';
 import { projectionSignature, type AbyssWireProperty } from '../tasks/abyssProjection';
 import { nativeEntries, nativeEntryKey, syncProjectionEntries } from '../tasks/abyssInbound';
@@ -104,15 +105,16 @@ export class VTODOMapper {
     vtodo.updatePropertyWithValue('last-modified', now);
     vtodo.updatePropertyWithValue('summary', task.title);
 
+    const projectedBody = appendLinkedContext(task.body,task.linkedContext);
     const placement = task.obsidianLinkPlacement ?? (task.obsidianUrl ? 'both' : undefined);
     const format = task.obsidianLinkFormat ?? this.linkFormat;
     if (placement !== undefined) {
       const current = readCalendarLink(this.stringValue(vtodo,'description'), this.stringValue(vtodo,'url') || undefined);
       const plan = planObsidianLink({url:task.obsidianUrl, sourceUrl:task.obsidianSourceUrl, previousUrl:task.previousObsidianUrl, placement, format}, current);
-      this.setOrRemove(vtodo, 'description', buildLinkedDescription(task.body, plan.descriptionUrl, format));
+      this.setOrRemove(vtodo, 'description', buildLinkedDescription(projectedBody, plan.descriptionUrl, format));
       if (plan.changeUrl) this.setOrRemove(vtodo, 'url', plan.url ?? '');
     } else {
-      this.setOrRemove(vtodo, 'description', this.buildDescription(task.body, task.obsidianUrl));
+      this.setOrRemove(vtodo, 'description', this.buildDescription(projectedBody, task.obsidianUrl));
     }
 
     this.applyStatus(vtodo, task.status, isUpdate);
@@ -363,6 +365,7 @@ export class VTODOMapper {
     // clients) move into tags[], so corrupted tasks heal instead of gaining
     // a duplicate tag on every sync — issue #114.
     const summary = this.stringValue(component, 'summary');
+    const description=splitLinkedContext(this.stripObsidianLinks(this.stringValue(component,'description')));
     const parentUid = this.extractParent(component);
 
     return {
@@ -375,7 +378,8 @@ export class VTODOMapper {
       priority: this.mapPriorityFromVTODO(this.stringValue(component, 'priority') || '0') as CommonTask['priority'],
       recurrenceRule: this.extractRecurrence(component),
       tags: this.dedupeTags([...this.extractCategories(component), ...extractInlineTags(summary)]),
-      body: this.stripObsidianLinks(this.stringValue(component, 'description')),
+      body: description.body,
+      ...(description.context===undefined?{}:{linkedContext:description.context}),
       calendarLink: readCalendarLink(this.stringValue(component,'description'), this.stringValue(component,'url') || undefined),
       ...(typeof component.getFirstPropertyValue('percent-complete') === 'number' ? { percentComplete: Number(component.getFirstPropertyValue('percent-complete')) } : {}),
       ...(this.extendedFields ? { abyssProjection:this.readProjection(component), ...this.readExtendedFields(component), recurrenceWhenDone: this.stringValue(component,'x-obsidian-recurrence-when-done') === 'TRUE', completionPolicy: this.readCompletionPolicy(component), completionPolicyExplicit: this.stringValue(component,'x-obsidian-on-completion-explicit') === 'TRUE', dependencyUids: this.extractDependencies(component), caldavDependencyIds: this.extractDependencies(component), abyssStatusSymbol: decodeAbyssSymbol(this.stringValue(component, 'x-obsidian-status-symbol')), abyssStartDate: this.stringValue(component, 'x-obsidian-dtstart-role') === 'START' ? this.extractDate(component, 'dtstart') : null, createdDate: this.localDateFromInstant(this.extractDateTime(component, 'created')), cancelledDate: this.readDateExtension(component, 'x-obsidian-cancelled-date') } : {}),
