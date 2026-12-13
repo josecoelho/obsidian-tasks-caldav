@@ -43,11 +43,11 @@ describe('when-done projection diff',()=>{
   it('pushes local recurrence edits without treating intentional missing RRULE as remote edit',()=>{
     expect(diff([{...prior,recurrenceRule:'FREQ=WEEKLY'}],[wire],[prior],'caldav-wins').toCalDAV[0]).toMatchObject({type:'update',task:{recurrenceRule:'FREQ=WEEKLY'}});
   });
-  it('migrates only a known legacy when-done projection',()=>{
-    expect(diff([prior],[prior],[prior],'caldav-wins').toCalDAV[0]).toMatchObject({type:'update'});
+  it('does not interpret legacy recurrence flags and removes them on a normal write',()=>{
     const m=new VTODOMapper();m.setExtendedFields(true);
     const old=m.taskToVTODO(base,'a').replace('END:VTODO','X-OBSIDIAN-RECURRENCE-WHEN-DONE:TRUE\r\nEND:VTODO');
-    const changed=m.taskToVTODO({...prior,managedCompletionRelativeBefore:true},'a',old);
+    expect(m.vtodoToTask({url:'a',data:old}).recurrenceWhenDone).toBe(false);
+    const changed=m.taskToVTODO(prior,'a',old);
     expect(changed).not.toContain('RRULE:');expect(changed).not.toContain('X-OBSIDIAN-RECURRENCE-WHEN-DONE');
   });
 });
