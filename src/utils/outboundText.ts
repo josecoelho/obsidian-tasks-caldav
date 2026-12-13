@@ -2,7 +2,7 @@
 export type NotesCleaning = 'markdown' | 'plain' | 'none';
 
 // Code spans and fenced blocks are literal; never interpret their contents as links.
-function transformOutsideCode(text: string, transform: (part: string) => string, plain: boolean): string {
+export function transformOutsideCode(text: string, transform: (part: string) => string, plain: boolean): string {
   const pattern = /(^[ \t]*(```+|~~~+)[^\n]*\n[\s\S]*?^[ \t]*\2[ \t]*(?=\n|$))|(`+)([\s\S]*?)\3/gm;
   let output = '';
   let offset = 0;
@@ -17,12 +17,19 @@ function transformOutsideCode(text: string, transform: (part: string) => string,
   return output + transform(text.slice(offset));
 }
 
-function obsidianSyntax(text: string): string {
+export type WikiLinkResolver = (target: string) => string | undefined;
+
+function obsidianSyntax(text: string, resolve?: WikiLinkResolver): string {
   return text
     .replace(/%%[\s\S]*?%%/g, '')
     .replace(/!?\[\[([^\]\n]+)\]\]/g, (_whole: string, value: string) => {
       const separator = value.indexOf('|');
-      return separator < 0 ? value : value.slice(separator + 1);
+      const target = separator < 0 ? value : value.slice(0, separator);
+      const label = separator < 0 ? value : value.slice(separator + 1);
+      const url = resolve?.(target);
+      if (!url) return label;
+      const escapedLabel = label.replace(/\\/g,'\\\\').replace(/\[/g,'\\[').replace(/\]/g,'\\]');
+      return '[' + escapedLabel + '](' + url.replace(/\(/g,'%28').replace(/\)/g,'%29') + ')';
     })
     .replace(/==(?=\S)(.+?\S)==/g, '$1')
     .replace(/==([^\n=])==/g, '$1')
@@ -46,10 +53,10 @@ export function cleanTitle(text: string): string {
     .replace(/\s+/g, ' ').trim();
 }
 
-export function cleanNotes(text: string, mode: NotesCleaning = 'markdown'): string {
+export function cleanNotes(text: string, mode: NotesCleaning = 'markdown', resolve?: WikiLinkResolver): string {
   if (mode === 'none') return text;
   return transformOutsideCode(text, part => {
-    const cleaned = obsidianSyntax(part);
+    const cleaned = obsidianSyntax(part, mode === 'markdown' ? resolve : undefined);
     return mode === 'plain' ? standardMarkdown(cleaned) : cleaned;
   }, mode === 'plain');
 }
