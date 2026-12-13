@@ -34,6 +34,8 @@ export function resolveSettings(loaded: unknown): CalDAVSettings {
   if(settings.includeAbyssProjectFields!==true) delete settings.includeAbyssProjectFields;
   if (!['markdown', 'plain', 'none'].includes(settings.notesCleaning ?? '')) settings.notesCleaning = 'markdown';
   if (settings.obsidianLinkFormat !== 'markdown' && settings.obsidianLinkFormat !== 'raw') settings.obsidianLinkFormat = 'raw';
+  if (settings.obsidianLinkScheme !== 'https') settings.obsidianLinkScheme = 'native';
+  if (!['none','description','url','both'].includes(settings.obsidianLinkPlacement ?? '')) settings.obsidianLinkPlacement = 'both';
   settings.calendars = Array.isArray(data.calendars)
     ? (data.calendars as CalendarMapping[])
     : data.serverUrl
