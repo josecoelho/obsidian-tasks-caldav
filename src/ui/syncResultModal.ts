@@ -1,6 +1,7 @@
 import { App, Modal } from 'obsidian';
 import { SyncResult } from '../sync/syncEngine';
 import { CommonTask, Conflict, SyncChange } from '../sync/types';
+import { taskFields, compactTaskFields, tableTaskFields, taskFieldValue, changedTaskFields } from './taskFields';
 
 export class SyncResultModal extends Modal {
   private results: SyncResult[];
@@ -68,6 +69,21 @@ export class SyncResultModal extends Modal {
           this.renderChanges(el, details.toCalDAV);
         }
       }, false);
+    }
+
+    if (details.sentWire?.length) {
+      this.renderSection(section, 'Accepted calendar writes (raw VTODO)', el=>{
+        for (const item of details.sentWire ?? []) {
+          const wire = el.createEl('details');
+          wire.createEl('summary',{text:item.uid});
+          wire.createEl('pre',{text:item.data,cls:'sync-wire-data'});
+        }
+      },true);
+    }
+    if (details.calendarReadback) {
+      this.renderSection(section, 'Calendar readback after sync', el=>this.renderTaskTable(el,details.calendarReadback ?? []),true);
+    } else if (details.readbackError) {
+      section.createEl('p',{text:'Calendar readback unavailable: '+details.readbackError,cls:'sync-summary-error'});
     }
 
     if (details.conflictDetails.length > 0) {
@@ -147,22 +163,38 @@ export class SyncResultModal extends Modal {
       return;
     }
 
-    const table = container.createEl('table', { cls: 'sync-task-table' });
-    const thead = table.createEl('thead');
-    const headerRow = thead.createEl('tr');
-    for (const header of ['UID', 'Title', 'Status', 'Due', 'Priority']) {
-      headerRow.createEl('th', { text: header });
-    }
-
-    const tbody = table.createEl('tbody');
-    for (const task of tasks) {
-      const row = tbody.createEl('tr');
-      row.createEl('td', { text: this.truncateUid(task.uid), cls: 'sync-uid', attr: { title: task.uid } });
-      row.createEl('td', { text: task.title });
-      row.createEl('td', { text: task.status });
-      row.createEl('td', { text: task.dueDate ?? '—' });
-      row.createEl('td', { text: task.priority === 'none' ? '—' : task.priority });
-    }
+    const toolbar = container.createDiv({cls:'sync-table-toolbar'});
+    const toggle = toolbar.createEl('button',{text:'Show compact columns'});
+    const search = toolbar.createEl('input',{type:'search',placeholder:'Filter tasks by title or ID'});
+    search.setAttribute('aria-label','Filter tasks');
+    const scroll = container.createDiv({cls:'sync-table-scroll'});
+    scroll.setAttribute('tabindex','0');
+    scroll.setAttribute('aria-label','Task fields (horizontal scroll)');
+    const table = scroll.createEl('table',{cls:'sync-task-table'});
+    let all = true;
+    const render = () => {
+      table.empty();
+      const columns = all ? tableTaskFields : compactTaskFields;
+      const head = table.createEl('thead').createEl('tr');
+      for (const field of columns) head.createEl('th',{text:field.label});
+      head.createEl('th',{text:'Details'});
+      const body = table.createEl('tbody');
+      const query=search.value.trim().toLowerCase();
+      for (const task of tasks.filter(item=>(item.title+' '+item.uid).toLowerCase().includes(query))) {
+        const row=body.createEl('tr');
+        for (const field of columns) {
+          const value=taskFieldValue(task,field.key);
+          const short=value.length>100 ? value.slice(0,100)+'…' : value;
+          row.createEl('td',{text:short,attr:{title:value}});
+        }
+        const detail=row.createEl('td').createEl('details');
+        detail.createEl('summary',{text:'Full task'});
+        this.renderTaskDetail(detail,task);
+      }
+    };
+    toggle.addEventListener('click',()=>{all=!all;toggle.setText(all?'Show compact columns':'Show all columns');render();});
+    search.addEventListener('input',render);
+    render();
   }
 
   private renderChanges(container: HTMLElement, changes: SyncChange[]): void {
@@ -181,6 +213,9 @@ export class SyncResultModal extends Modal {
       uid.textContent = this.truncateUid(change.task.uid);
       uid.setAttribute('title', change.task.uid);
 
+      const full = item.createEl('details');
+      full.createEl('summary',{text:'Full task'});
+      this.renderTaskDetail(full,change.task);
       if (change.type === 'update' && change.previousVersion) {
         const diff = this.describeChanges(change.previousVersion, change.task);
         if (diff) {
@@ -215,17 +250,9 @@ export class SyncResultModal extends Modal {
 
   private renderTaskDetail(container: HTMLElement, task: CommonTask): void {
     const dl = container.createEl('dl', { cls: 'sync-task-detail' });
-    const fields: [string, string][] = [
-      ['Title', task.title],
-      ['Status', task.status],
-      ['Due', task.dueDate ?? '—'],
-      ['Priority', task.priority === 'none' ? '—' : task.priority],
-      ['Tags', task.tags.length > 0 ? task.tags.join(', ') : '—'],
-    ];
-
-    for (const [label, value] of fields) {
-      dl.createEl('dt', { text: label });
-      dl.createEl('dd', { text: value });
+    for (const field of taskFields) {
+      dl.createEl('dt',{text:field.label});
+      dl.createEl('dd',{text:taskFieldValue(task,field.key),cls:'sync-field-value'});
     }
   }
 
@@ -262,11 +289,6 @@ export class SyncResultModal extends Modal {
   }
 
   private describeChanges(prev: CommonTask, curr: CommonTask): string {
-    const diffs: string[] = [];
-    if (prev.title !== curr.title) diffs.push('title');
-    if (prev.status !== curr.status) diffs.push(`status: ${prev.status} → ${curr.status}`);
-    if (prev.dueDate !== curr.dueDate) diffs.push(`due: ${prev.dueDate ?? '—'} → ${curr.dueDate ?? '—'}`);
-    if (prev.priority !== curr.priority) diffs.push(`priority: ${prev.priority} → ${curr.priority}`);
-    return diffs.join(', ');
+    return changedTaskFields(prev,curr).join(', ');
   }
 }
