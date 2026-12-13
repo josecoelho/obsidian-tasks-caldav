@@ -304,7 +304,7 @@ export class ObsidianAdapter {
 						if (plan.move === 'detach') await this.wrapper.reparentTaskInVault(writeTarget, null);
 						if (plan.move === 'nest' && parent) await this.wrapper.reparentTaskInVault(writeTarget, parent);
 						const markdown = this.mapper.toMarkdown(
-							{ ...change.task, ...restored, startDate: change.task.abyssStartDate === undefined ? localStart : change.task.abyssStartDate, dependsOn, ...(writeTarget.abyssSource ? {statusSymbol: writeTarget.status.configuration.symbol} : {}) },
+							{ ...change.task, ...restored, startDate: change.task.abyssStartDate === undefined ? localStart : change.task.abyssStartDate, dependsOn, ...(writeTarget.abyssSource ? {statusSymbol: writeTarget.status.configuration.symbol, cancelledDate:change.task.status==='CANCELLED' ? this.mapper.toCommonTask(writeTarget,change.task.uid).cancelledDate ?? change.task.cancelledDate : null} : {}) },
 							this.settings.syncTag,
 							format,
 							globalFilter,
