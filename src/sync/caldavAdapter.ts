@@ -17,6 +17,7 @@ export class CalDAVAdapter {
   private lastSent: {uid: string; data: string}[] = [];
 
   getLastSent(): {uid: string; data: string}[] { return [...this.lastSent]; }
+  resetLastSent():void { this.lastSent=[]; }
 
   constructor(client: CalDAVClient, caldavCategory: string = '', mapper?: VTODOMapper) {
     this.client = client;
