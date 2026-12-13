@@ -428,7 +428,7 @@ class CalDAVSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName('Notes format for calendar sync')
-			.setDesc('Task titles always use plain text. Choose whether notes retain standard Markdown, become plain text, or retain all authored markup.')
+			.setDesc('Task titles use readable text while preserving strikethrough markers. Choose whether notes retain standard Markdown, become plain text, or retain all authored markup.')
 			.addDropdown(dropdown => dropdown.addOption('markdown', 'Keep standard Markdown').addOption('plain', 'Plain text').addOption('none', 'Unchanged')
 				.setValue(this.plugin.settings.notesCleaning ?? 'markdown')
 				.onChange(async value => {
@@ -439,11 +439,33 @@ class CalDAVSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName('Include Obsidian link in synced tasks')
-			.setDesc('Embed a deep link to each synced task so you can open it in Obsidian from your calendar client. The link refreshes only when the task itself changes, so moving the source file will not update already-synced tasks. Existing link lines inside task bodies are stripped on sync-back.')
+			.setDesc('Embed a deep link to the source file. Native links are local; HTTPS links use obsid.net when opened and disclose the vault name and file path to that service.')
 			.addToggle(toggle => toggle
 				.setValue(this.plugin.settings.includeObsidianLink)
 				.onChange(async (value) => {
 					this.plugin.settings.includeObsidianLink = value;
+					await this.plugin.saveSettings();
+				}));
+
+		new Setting(containerEl)
+			.setName('Obsidian link protocol')
+			.setDesc('Native Obsidian URI or HTTPS redirect via obsid.net. Use HTTPS only if you trust the redirect service with vault names and paths.')
+			.addDropdown(dropdown => dropdown.addOption('native','Native Obsidian URI').addOption('https','HTTPS redirect')
+				.setValue(this.plugin.settings.obsidianLinkScheme ?? 'native')
+				.onChange(async value => {
+					if (value !== 'native' && value !== 'https') return;
+					this.plugin.settings.obsidianLinkScheme = value;
+					await this.plugin.saveSettings();
+				}));
+
+		new Setting(containerEl)
+			.setName('Obsidian link placement')
+			.setDesc('Choose where the generated link appears. A foreign URL is preserved.')
+			.addDropdown(dropdown => dropdown.addOption('description','Description only').addOption('url','URL field only').addOption('both','Both')
+				.setValue(this.plugin.settings.obsidianLinkPlacement === 'none' ? 'both' : this.plugin.settings.obsidianLinkPlacement ?? 'both')
+				.onChange(async value => {
+					if (value !== 'description' && value !== 'url' && value !== 'both') return;
+					this.plugin.settings.obsidianLinkPlacement = value;
 					await this.plugin.saveSettings();
 				}));
 
