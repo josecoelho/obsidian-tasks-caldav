@@ -67,3 +67,9 @@ Pre-release scalar acceptance: revision `97083b1` passed build/lint, 46 unit sui
 Final scalar/date-anchor code revision `2b6d34256ae0225d9950ea6244106be7e9849862`: build, lint and core suite with isolated real Radicale passed (49 suites, 791 tests, 86.68% branch coverage overall, thresholds unchanged). Execution `c41l6bppmm0wasn2yoqnmyun`. The other three CalDAV server suites were not rerun for this scalar follow-up.
 
 Final native provider acceptance at the same code revision `2b6d342`: Abyss 12/12 and Tasks 6/6 applicable passed in real Obsidian against isolated Radicale, execution `ipoapyy9n5ttemtqx5hqoivk` (six Abyss-specific skips for Tasks). Subsequent changes document evidence only.
+
+## Manual regression fixture and candidate
+
+The full GitHub CI matrix subsequently passed at `2a612828fc7f8c464cffeab6c650c99b86d5685c` (same production code as `2b6d342`): lint/build/offline unit checks, core coverage, Radicale, Nextcloud, Vikunja and Baikal jobs all succeeded. [CI run 49114569352](https://github.com/Neup123/obsidian-tasks-caldav/actions/runs/49114569352) produced [candidate plugin files](https://github.com/Neup123/obsidian-tasks-caldav/actions/runs/49114569352/artifacts/16676562692). The earlier note about the other three servers not being rerun is superseded by this CI evidence.
+
+Copy [Live Regression.md](../manual-test-vault/Live%20Regression.md) into the existing disposable demo vault. It includes 15 tagged tasks, a self-contained heading context fixture and concise expected results for manual client acceptance. It is an additive note, not a replacement for existing vault settings or data. The original downloaded vault was not located in the repository; these are synthetic equivalents. The note itself has been reviewed against the current implementation and existing automated fixtures, but has not yet been executed as a complete manual client test.
