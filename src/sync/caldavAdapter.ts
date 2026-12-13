@@ -132,7 +132,7 @@ export class CalDAVAdapter {
     for (const change of changes) {
       const caldavUID = this.resolveCaldavUid(change.task.uid, idMapping);
       const parentUid = change.task.parentUid;
-      const task = { ...change.task, ...(change.previousVersion?.abyssProjection!==undefined?{managedProjectionBefore:change.previousVersion.abyssProjection}:{}), parentUid: parentUid ? this.resolveCaldavUid(parentUid, idMapping) : parentUid,
+      const task = { ...change.task, ...(change.previousVersion?.obsidianUrl ? {previousObsidianUrl:change.previousVersion.obsidianUrl} : {}), ...(change.previousVersion?.abyssProjection!==undefined?{managedProjectionBefore:change.previousVersion.abyssProjection}:{}), parentUid: parentUid ? this.resolveCaldavUid(parentUid, idMapping) : parentUid,
         ...(change.task.dependencyUids !== undefined ? {dependencyUids: change.task.dependencyUids.map(id=>this.resolveCaldavUid(id,idMapping)), managedDependencyIds: [...Object.values(idMapping.taskIdToCaldavUid),...changes.filter(item=>item.type==='create').map(item=>this.resolveCaldavUid(item.task.uid,idMapping))]} : {}) };
 
       switch (change.type) {
