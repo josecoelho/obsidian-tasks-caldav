@@ -14,3 +14,32 @@ Base: cumulative #18. Target: integration; #22 multi-homing is explicitly exclud
 - 429: no retry storm; preserve previous baseline and present actionable error.
 
 Run focused tests on each changed component, then build, lint, grouped unit/server matrix and representative real-provider smoke. Live client rendering and live user vault remain distinct acceptance checks. No completion claim without current-head evidence. 
+
+## User guide and interoperability boundaries
+
+| Area | Behavior |
+|---|---|
+| Title | Readable text with strikethrough kept; literal code and authored source are not rewritten on export. |
+| Notes | Markdown mode keeps standard markup and converts resolved internal wiki links; removes hidden comments, highlight delimiters and block IDs. Plain and unchanged modes remain available. Unchanged mode can export hidden comments: use with care. |
+| Generated link | Native or HTTPS, description/URL/both/none, raw or Markdown. Changes apply on sync. An unrelated URL remains server-owned. Legacy standalone generated links at description boundaries are recognized by their format; do not use that exact generated line as authored content. |
+| Context | Explicit embeds only, opt-in, max eight references and about 32,000 characters, one level of expansion. YAML, non-Markdown files and nested expansion excluded. Links remain links; checkboxes in context do not create children. Missing or ambiguous sections are not guessed. |
+| Progress | Abyss semantic in-progress becomes standard IN-PROCESS and 50% on creation/transition when no manual partial value exists. Existing partial values and ordinary Tasks remote progress are preserved. Completion is 100%. |
+| Recurrence | No RRULE or new private recurrence flag for when-done. An existing known pair preserves its source rule locally. Same-day remote completion uses native provider completion; old completion dates or missing timestamps are rejected (API cannot replay an arbitrary day). Normal calendar-anchored recurrence still uses RRULE. |
+| Timer | Native local sessions and timer totals remain in the vault, visible in the report. Private timer-only extensions are neither exported nor imported. Previously plugin-owned legacy timer fields are removed; unowned fields are preserved. |
+| Report | Compact/all-field views, search, expandable task details, planned/applied changes, accepted raw payloads and actual manual post-write server readback; background sync avoids an extra fetch. Redacted export omits task content, IDs, paths, dates, URLs and wire data. |
+| 429 | Shared per-origin cooldown, honors Retry-After (seconds/date); absent/invalid header defaults to five minutes. No immediate fallback retry; no repeated requests while cooldown is active. |
+
+### Reminder syntax
+
+In a task line, use repeated markers for independent reminders:
+
+- `🔔 2026-12-20 09:00` — an absolute date and local time.
+- `🔔 2026-12-21` — defaults to 09:00 local.
+- `🔔 -PT15M@due` — 15 minutes before DUE.
+- `🔔 -PT1H@start [repeat=2/PT10M]` — 1 hour before DTSTART, two additional firings ten minutes apart.
+
+For ordinary Tasks absolute reminders, `⏰ 2026-12-20 09:00` is supported. Abyss's existing `⏰ 09:00` remains a planning time, not an alarm. The bell syntax is fork-level Markdown metadata until Abyss exposes native reminders; this plugin does not schedule local notifications. Absolute wire alarms are UTC instants; local ambiguous DST times are interpreted using the JavaScript local timezone. Relative alarms require their anchor. Other alarm actions, custom parameters and unsupported shapes remain untouched. Repeats use RFC 5545 finite REPEAT/DURATION, not task RRULE. Calendar-side UI support varies and must not be inferred from raw server acceptance.
+
+### Remaining limitations
+
+No multi-homing (#22). No work on live user data. Project interoperability (#17) remains lower priority. The earlier branch still has legacy private fields for exact Abyss scheduling/status/completion-policy fidelity; this follow-up removes the two newly rejected private recurrence/timer representations and uses standards for new reminder/progress features. A comprehensive migration of older private-only fields requires a separate compatibility decision because removing them without a local counterpart can lose source semantics. Unsupported third-party rendering and notifications are not represented as working merely because CalDAV accepts a property. Original live examples X02/L11/L24 are not available in this repository; synthetic cases exercise the corresponding behaviors.
