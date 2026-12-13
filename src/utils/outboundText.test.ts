@@ -26,3 +26,11 @@ describe('outbound text projection', () => {
     expect(preserveAuthoredText({title:'New', body:'new notes'}, authored)).toEqual({title:'New',body:'new notes'});
   });
 });
+
+  describe('resolved wikilinks',()=>{
+    it('keeps label and target while leaving code and private comments untouched or hidden',()=>{
+      const resolve=(target:string)=>target==='Note#Section'?'obsidian://open?vault=V&file=Folder%2FNote%23Section':undefined;
+      expect(cleanNotes('[[Note#Section|Read section]] and `[[literal|alias]]` %%secret%%','markdown',resolve)).toBe('[Read section](obsidian://open?vault=V&file=Folder%2FNote%23Section) and `[[literal|alias]]` ');
+      expect(cleanNotes('[[Missing|label]]','markdown',resolve)).toBe('label');
+    });
+  });
