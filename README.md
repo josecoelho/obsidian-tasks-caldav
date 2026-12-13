@@ -230,8 +230,16 @@ In settings, choose Auto-detect, Obsidian Tasks, or Abyss Tasks (API v1, tested 
 
 ### CalDAV text format
 
-Titles sent to CalDAV are projected to plain text. Wiki/Markdown links contribute readable labels; the vault keeps its authored syntax when IDs are assigned or unrelated server fields change. In settings, **CalDAV notes format** defaults to Keep standard Markdown (remove wiki links, highlights, comments and block IDs); Plain text removes common standard Markdown too; Unchanged preserves notes. Code examples are treated as literal text. See [text format acceptance](docs/text-format-acceptance.md). See also [pre-live acceptance gate](docs/pre-live-gate.md).
+Titles sent to CalDAV retain strikethrough markers (otherwise an intentionally crossed-out word becomes indistinguishable from normal text). Wiki/Markdown links contribute readable labels. The vault keeps its authored syntax when IDs are assigned or unrelated server fields change. **CalDAV notes format** defaults to Keep standard Markdown: resolve internal wiki links to clickable Obsidian links, remove hidden comments, highlight delimiters and block IDs, retain standard Markdown and literal code. Plain text removes common standard Markdown too; Unchanged preserves notes. See [text format acceptance](docs/text-format-acceptance.md) and [live demo follow-up](docs/live-demo-followup.md).
 
 ### Obsidian description links
 
-Enable Include Obsidian link in synced tasks, then select Markdown link at end to append `[Open in Obsidian](obsidian://...)` after a blank line. Raw URL at end remains the default. Older prepended URLs are recognized on pull and moved to the end on the next write. The separate VTODO URL property is unchanged. Generated links are stripped on pull; changes to the setting apply on the next task write, not a bulk rewrite.
+Enable Include Obsidian link in synced tasks and choose the protocol (native Obsidian URI or HTTPS redirect), placement (description, URL field, both or neither), and raw or Markdown description format. Existing settings migrate without changing the prior default. Setting changes are synchronized even if the task itself is unchanged. Foreign URL properties are not replaced. HTTPS redirects use obsid.net; opening one discloses the encoded vault name and path to that service. Native links do not use that service.
+
+### Referenced context, reminders and diagnostics
+
+The optional referenced-context setting exports explicit note, heading or block embeds as a bounded read-only description section, never as children. Off by default because note content can leave the vault. Simple internal links are resolved without embedding their contents.
+
+Standard CalDAV DISPLAY alarms are exchanged using explicit metadata. For Tasks, ordinary absolute reminders use the Reminder-plugin syntax; Abyss planning time remains separate. The fork supports bell markers for rich reminders and for Abyss (not native Abyss notifications). Multiple markers, date-only (09:00 local), relative alarms and finite repeated alarms are supported. See [syntax, compatibility and limitations](docs/live-demo-followup.md).
+
+Completion-relative recurrence exports one nonrecurring current occurrence; the provider creates the next occurrence when a same-day completion is synced. A delayed or undated completion is rejected rather than silently moved to the wrong date. Timer history stays local: no new private timer fields are sent. The report distinguishes local timer data, standard synchronized fields, raw accepted writes and actual manual server readback. The report can be expanded to all fields and copied as redacted diagnostics.
