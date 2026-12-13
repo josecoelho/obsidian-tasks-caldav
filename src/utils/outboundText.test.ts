@@ -3,7 +3,9 @@ import { cleanTitle, cleanNotes, preserveAuthoredText } from './outboundText';
 describe('outbound text projection', () => {
   it('keeps readable labels and strips formatting from titles', () => {
     expect(cleanTitle('**Review** [[Projects/Plan|the plan]] and [site](https://example.test/a(b)) ==now==')).toBe('Review the plan and site now');
-    expect(cleanTitle('[[Folder/Note#Heading]] ![[diagram.png|Diagram]] ~~old~~ _word_')).toBe('Folder/Note#Heading Diagram old word');
+    expect(cleanTitle('[[Folder/Note#Heading]] ![[diagram.png|Diagram]] ~~old~~ _word_')).toBe('Folder/Note#Heading Diagram ~~old~~ word');
+    expect(cleanTitle('Buy ~~10~~ 20 chairs')).toBe('Buy ~~10~~ 20 chairs');
+    expect(cleanTitle('Literal `~~value~~` and ~~old~~')).toBe('Literal ~~value~~ and ~~old~~');
     expect(cleanTitle('Use `a*b` and 2 * 3')).toBe('Use a*b and 2 * 3');
     expect(cleanTitle('Text %%hidden%% next ^block')).toBe('Text next');
   });
