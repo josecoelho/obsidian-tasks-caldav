@@ -232,7 +232,7 @@ describe('ObsidianAdapter', () => {
       const dependent = {...child, taskLocation: {path: 'Other.md'}, dependsOn: ['parent-a']};
       const tasks = normalize(adapter, [withBody(parentA), withBody(parentB), withBody(dependent)]);
       await adapter.applyChanges([{type: 'update', task: {...tasks[2], parentUid: 'parent-b'}}]);
-      expect(updateTaskInVault).toHaveBeenCalledWith(dependent, expect.stringContaining('⛔ parent-b'));
+      expect(updateTaskInVault).toHaveBeenCalledWith(dependent, expect.stringContaining('⛔ parent-b'), true);
       expect(updateTaskInVault).not.toHaveBeenCalledWith(dependent, expect.stringContaining('⛔ parent-a'));
       expect(reparentTaskInVault).not.toHaveBeenCalled();
     });
