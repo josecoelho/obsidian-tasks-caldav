@@ -108,8 +108,7 @@ export function diff(
     // An empty wire RRULE is intentional for the current when-done occurrence.
     // Recover the logical rule only from the known paired task, never an orphan.
     const relative = base ?? obs;
-    const legacyRelative = !!(relative?.recurrenceWhenDone && actualCal?.recurrenceWhenDone && actualCal.recurrenceRule === relative.recurrenceRule);
-    const logicalCal = actualCal && obs && relative?.recurrenceWhenDone && (!actualCal.recurrenceRule || legacyRelative)
+    const logicalCal = actualCal && obs && relative?.recurrenceWhenDone && !actualCal.recurrenceRule
       ? {...actualCal, recurrenceRule:relative.recurrenceRule, recurrenceWhenDone:true}
       : actualCal;
     const cal=logicalCal&&obs?restoreNativeFields(logicalCal,obs,base):logicalCal;
@@ -126,7 +125,7 @@ export function diff(
       const calChanged = !tasksEqual(cal, base) || calNativeChanged || calProjectChanged;
       const linkChanged = obs.obsidianLinkPlacement !== undefined && cal.calendarLink !== undefined && linkProjectionDiffers({url:obs.obsidianUrl, sourceUrl:obs.obsidianSourceUrl, previousUrl:base.obsidianUrl, placement:obs.obsidianLinkPlacement, format:obs.obsidianLinkFormat ?? 'raw'}, cal.calendarLink);
       const contextChanged=obs.linkedContext!==undefined && (obs.linkedContext||'')!==(cal.linkedContext||'');
-      const projectionChanged=!!actualCal?.legacyTimerProjection || (legacyRelative && !!actualCal?.recurrenceRule) || contextChanged || linkChanged || (obs.abyssProjection!==undefined && projectionSignature(obs.abyssProjection)!==projectionSignature(cal.abyssProjection));
+      const projectionChanged=!!actualCal?.legacyTimerProjection || contextChanged || linkChanged || (obs.abyssProjection!==undefined && projectionSignature(obs.abyssProjection)!==projectionSignature(cal.abyssProjection));
 
       if (obsChanged && calChanged) {
         if (tasksEqual(obs, cal) && (!nativeBaseline || syncProjectionSignature(obs.abyssProjection)===syncProjectionSignature(cal.abyssProjection)) && (!projectManaged||projectSignature(obs.abyssProjection)===projectSignature(cal.abyssProjection))) {
