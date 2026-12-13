@@ -347,7 +347,7 @@ export class ObsidianAdapter {
 
 						// If toggle produced two lines, second is new recurring occurrence
 						const lines = result.split('\n');
-						if (lines.length > 1) {
+						if (lines.length > 1 && (!change.task.recurrenceWhenDone || change.task.status!=='DONE')) {
 							const idMatch =
 							lines[1].match(/\[id::\s*([^\]]+)\]/) ??
 							lines[1].match(/🆔\s+(\S+)/);
