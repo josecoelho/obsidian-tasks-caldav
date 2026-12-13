@@ -377,6 +377,7 @@ export class VTODOMapper {
       tags: this.dedupeTags([...this.extractCategories(component), ...extractInlineTags(summary)]),
       body: this.stripObsidianLinks(this.stringValue(component, 'description')),
       calendarLink: readCalendarLink(this.stringValue(component,'description'), this.stringValue(component,'url') || undefined),
+      ...(typeof component.getFirstPropertyValue('percent-complete') === 'number' ? { percentComplete: Number(component.getFirstPropertyValue('percent-complete')) } : {}),
       ...(this.extendedFields ? { abyssProjection:this.readProjection(component), ...this.readExtendedFields(component), recurrenceWhenDone: this.stringValue(component,'x-obsidian-recurrence-when-done') === 'TRUE', completionPolicy: this.readCompletionPolicy(component), completionPolicyExplicit: this.stringValue(component,'x-obsidian-on-completion-explicit') === 'TRUE', dependencyUids: this.extractDependencies(component), caldavDependencyIds: this.extractDependencies(component), abyssStatusSymbol: decodeAbyssSymbol(this.stringValue(component, 'x-obsidian-status-symbol')), abyssStartDate: this.stringValue(component, 'x-obsidian-dtstart-role') === 'START' ? this.extractDate(component, 'dtstart') : null, createdDate: this.localDateFromInstant(this.extractDateTime(component, 'created')), cancelledDate: this.readDateExtension(component, 'x-obsidian-cancelled-date') } : {}),
       ...(parentUid ? { parentUid } : {}),
     };
