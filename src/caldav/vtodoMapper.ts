@@ -118,6 +118,7 @@ export class VTODOMapper {
     }
 
     this.applyStatus(vtodo, task.status, isUpdate);
+    this.applyReminders(vtodo,task.reminders,task.managedRemindersBefore,task.title);
     this.applyProjection(vtodo,task.abyssProjection,task.managedProjectionBefore,task.abyssProjectImport===true);
     if (task.abyssStatusSymbol !== undefined) this.setOrRemove(vtodo, 'x-obsidian-status-symbol', encodeAbyssSymbol(task.abyssStatusSymbol));
     // DUE and DTSTART carry the plugin's date-only values; DTSTART is the
@@ -164,6 +165,46 @@ export class VTODOMapper {
     this.applyCategories(vtodo, task.tags);
     this.applyParent(vtodo, task.parentUid);
     this.applyDependencies(vtodo, task.dependencyUids, task.managedDependencyIds);
+  }
+
+  /** Manage only simple absolute DISPLAY alarms. Relative, repeating and foreign
+   * alarm metadata remain intact in the existing component tree. */
+  private absoluteAlarm(alarm:ICAL.Component):string|undefined {
+    if(String(alarm.getFirstPropertyValue('action')).toUpperCase()!=='DISPLAY')return undefined;
+    if(alarm.getAllProperties().some(p=>!['action','trigger','description'].includes(p.name)))return undefined;
+    const trigger=alarm.getFirstPropertyValue('trigger');
+    if(!(trigger instanceof ICAL.Time)||trigger.isDate||!trigger.toString().endsWith('Z'))return undefined;
+    return trigger.toJSDate().toISOString();
+  }
+
+  private readReminders(component:ICAL.Component):string[]{
+    return [...new Set(component.getAllSubcomponents('valarm').map(a=>this.absoluteAlarm(a)).filter((v):v is string=>!!v))].sort();
+  }
+
+  private applyReminders(component:ICAL.Component, desired:string[]|undefined, baseline:string[]|undefined, title:string):void{
+    if(desired===undefined&&baseline===undefined)return;
+    const wanted=new Set(desired??[]);
+    const prior=new Set(baseline??[]);
+    const present=new Set<string>();
+    for(const alarm of component.getAllSubcomponents('valarm')){
+      const instant=this.absoluteAlarm(alarm);
+      if(!instant)continue;
+      if(prior.has(instant)&&!wanted.has(instant)) component.removeSubcomponent(alarm);
+      else present.add(instant);
+    }
+    for(const instant of wanted){
+      if(present.has(instant))continue;
+      const date=new Date(instant);
+      if(!Number.isFinite(date.getTime()))continue;
+      const alarm=new ICAL.Component('valarm');
+      alarm.updatePropertyWithValue('action','DISPLAY');
+      const trigger=new ICAL.Property('trigger');
+      trigger.resetType('date-time');
+      trigger.setValue(ICAL.Time.fromJSDate(date,true));
+      alarm.addProperty(trigger);
+      alarm.updatePropertyWithValue('description',title);
+      component.addSubcomponent(alarm);
+    }
   }
 
   private isDependency(property: ICAL.Property): boolean {
@@ -379,6 +420,7 @@ export class VTODOMapper {
       recurrenceRule: this.extractRecurrence(component),
       tags: this.dedupeTags([...this.extractCategories(component), ...extractInlineTags(summary)]),
       body: description.body,
+      ...(this.readReminders(component).length?{reminders:this.readReminders(component)}:{}),
       ...(description.context===undefined?{}:{linkedContext:description.context}),
       calendarLink: readCalendarLink(this.stringValue(component,'description'), this.stringValue(component,'url') || undefined),
       ...(typeof component.getFirstPropertyValue('percent-complete') === 'number' ? { percentComplete: Number(component.getFirstPropertyValue('percent-complete')) } : {}),
