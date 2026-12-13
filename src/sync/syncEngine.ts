@@ -399,6 +399,8 @@ export class SyncEngine {
 		delete copy.caldavId;
 		delete copy.calendarLink;
 		delete copy.wireData;
+		delete copy.localTimerProjection;
+		delete copy.legacyTimerProjection;
 		delete copy.obsidianSourceUrl;
 		delete copy.previousObsidianUrl;
 		delete copy.caldavParentId;
