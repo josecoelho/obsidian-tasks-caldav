@@ -31,6 +31,7 @@ export interface ObsidianSyncSettings {
 	obsidianLinkPlacement?: ObsidianLinkPlacement;
 	obsidianLinkFormat?: ObsidianLinkFormat;
 	notesCleaning?: NotesCleaning;
+	includeLinkedContext?: boolean;
 	// Called at normalize time so vault renames are picked up without reconstructing the adapter.
 	getVaultName?: () => string;
 }
@@ -84,6 +85,13 @@ export class ObsidianAdapter {
 			filtered,
 			(task) => this.wrapper.extractId(task),
 		);
+		for(const common of normalized){
+			const source=this.tasksById.get(common.uid);
+			const authored=this.authoredText.get(common.uid);
+			if(this.settings.includeLinkedContext&&source&&authored){
+				common.linkedContext=await this.wrapper.readLinkedContext(source.taskLocation.path,authored.title+'\n'+authored.body,this.settings.obsidianLinkScheme);
+			}else common.linkedContext='';
+		}
 		// Strip both reserved identifiers so the diff layer only sees user-content
 		// tags. obsidian-tasks normally pre-strips its globalFilter (PR #93), but
 		// stripping it here keeps the adapter independent of that behavior.
