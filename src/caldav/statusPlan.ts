@@ -5,7 +5,7 @@ const vtodoStatuses = { TODO: 'NEEDS-ACTION', IN_PROGRESS: 'IN-PROCESS', DONE: '
 export function statusFromVTODO(status: string, extended = false, progress:number|null=null): TaskStatus {
   if (status === vtodoStatuses.DONE) return 'DONE';
   if (status === vtodoStatuses.CANCELLED) return 'CANCELLED';
-  if (extended && (status === vtodoStatuses.IN_PROGRESS || ((!status||status===vtodoStatuses.TODO)&&progress!==null&&Number.isInteger(progress)&&progress>0&&progress<100))) return 'IN_PROGRESS';
+  if (extended && (status === vtodoStatuses.IN_PROGRESS || (!status&&progress!==null&&Number.isInteger(progress)&&progress>0&&progress<100))) return 'IN_PROGRESS';
   return 'TODO';
 }
 
@@ -24,7 +24,8 @@ export function planStatusWrite(current: string, desired: TaskStatus, isUpdate: 
     return { status: vtodoStatuses.IN_PROGRESS, resetProgress: false, progress: 50 };
   }
   if (isUpdate && desired === 'TODO' && !extended && !reopen) return { resetProgress: false };
-  return { status: vtodoStatuses[desired], resetProgress: reopen || (isUpdate && extended && prior === 'IN_PROGRESS' && desired === 'TODO') };
+  const partial = currentProgress !== null && Number.isInteger(currentProgress) && currentProgress > 0 && currentProgress < 100;
+  return { status: vtodoStatuses[desired], resetProgress: !partial && (reopen || (isUpdate && extended && prior === 'IN_PROGRESS' && desired === 'TODO')) };
 }
 
 /** A single authored checkbox character, never a line break or closing bracket. */
