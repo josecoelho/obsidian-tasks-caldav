@@ -243,3 +243,8 @@ The optional referenced-context setting exports explicit note, heading or block 
 Standard CalDAV DISPLAY alarms are exchanged using explicit metadata. For Tasks, ordinary absolute reminders use the Reminder-plugin syntax; Abyss planning time remains separate. The fork supports bell markers for rich reminders and for Abyss (not native Abyss notifications). Multiple markers, date-only (09:00 local), relative alarms and finite repeated alarms are supported. See [syntax, compatibility and limitations](docs/live-demo-followup.md).
 
 Completion-relative recurrence exports one nonrecurring current occurrence; the provider creates the next occurrence when a same-day completion is synced. A delayed or undated completion is rejected rather than silently moved to the wrong date. Timer history stays local: no new private timer fields are sent. The report distinguishes local timer data, standard synchronized fields, raw accepted writes and actual manual server readback. The report can be expanded to all fields and copied as redacted diagnostics.
+
+
+### Pre-release CalDAV wire format
+
+Abyss date and effort data use DTSTART, DUE, CREATED and ESTIMATED-DURATION. A distinct scheduled date when DTSTART is occupied, an unanchored/ambiguous planning clock, the exact checkbox symbol, cancellation day and completion policy stay native to Obsidian and are preserved on paired incoming edits. Old fork-specific scalar properties are no longer interpreted; do not expect earlier experimental records to round-trip. See [the pre-release wire contract](docs/live-demo-followup.md#pre-release-wire-contract-breaking-change). Ordinary Tasks behavior and unrelated vendor properties remain supported.
