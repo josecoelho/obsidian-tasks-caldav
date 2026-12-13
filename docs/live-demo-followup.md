@@ -43,3 +43,11 @@ For ordinary Tasks absolute reminders, `⏰ 2026-12-20 09:00` is supported. Abys
 ### Remaining limitations
 
 No multi-homing (#22). No work on live user data. Project interoperability (#17) remains lower priority. The earlier branch still has legacy private fields for exact Abyss scheduling/status/completion-policy fidelity; this follow-up removes the two newly rejected private recurrence/timer representations and uses standards for new reminder/progress features. A comprehensive migration of older private-only fields requires a separate compatibility decision because removing them without a local counterpart can lose source semantics. Unsupported third-party rendering and notifications are not represented as working merely because CalDAV accepts a property. Original live examples X02/L11/L24 are not available in this repository; synthetic cases exercise the corresponding behaviors.
+
+
+## Verification evidence
+
+All tests used disposable synthetic calendars/vaults in an isolated Coolify runner (no live data).
+- `2ca74c5941fadfd2a0cb0137fb451db5a22b3490`: build, lint, focused wrapper suite 92/92; complete unit + real Radicale, Nextcloud, Vikunja and Baikal matrix 52 suites, 797/797 passed, original coverage thresholds satisfied (87.04% branches overall, 83.99% in src/tasks). Coolify execution `ndbrgx6frpv3r3dbzel0lsfc`.
+- `8b45e620bc570aa70ed5264e269792c1a4f47fb1`: four Nextcloud integration tests passed including new alarm/URL/progress round-trip with manual 37% preserved. Execution `xlruxas0wbubwen5stakufam`. This is one additional distinct test beyond the 797-test matrix; the other three overlap.
+- Earlier real Obsidian 1.15.1 provider runs: Abyss 2.4.0 12/12 at `47adfc9` (execution `2s9ygg5pufgqkp3z1flqmx4w`); Tasks 6/6 applicable at `c79c0e2` (execution `qutxgbriogxriksiakomqwhp`, six provider-specific skips). Verified same-day completion-relative recurrence, native next-instance identity, link/context and alarms. Client UI rendering and actual notification delivery are not covered by server wire tests.
