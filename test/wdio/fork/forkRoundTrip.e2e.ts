@@ -467,11 +467,10 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
   });
 
   it('does not mistake a completion-relative due-date edit for a completed recurrence',async function(){
-    if(!abyss)this.skip();
     const title='Fork completion relative';
-    await browser.executeObsidian(async ({app},name)=>{
-      await app.vault.create('CompletionRelative.md','- [ ] '+name+' #sync 🔁 every day when done 📅 2027-01-03 🏁 keep');
-    },title);
+    await browser.executeObsidian(async ({app},name,source)=>{
+      await app.vault.create('CompletionRelative.md','- [ ] '+name+' #sync 🔁 every day when done 📅 2027-01-03'+(source?' 🏁 keep':''));
+    },title,abyss);
     await waitForProvider(title);
     await syncNow();
     const row=(await serverTasks(calendarName)).find(x=>x.todo.getFirstPropertyValue('summary')===title)!;
@@ -488,7 +487,6 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
   });
 
   it('creates exactly one next occurrence after a same-day completion-relative alarm-free task',async function(){
-    if(!abyss)this.skip();
     const title='Fork completion relative';
     const old=(await serverTasks(calendarName)).find(x=>x.todo.getFirstPropertyValue('summary')===title)!;
     const uid=String(old.todo.getFirstPropertyValue('uid'));
