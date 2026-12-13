@@ -32,7 +32,10 @@ describe('CalDAV status transition contract', () => {
 describe('existing remote progress and partial status',()=>{
   it('infers semantic progress only for providers supporting it',()=>{
     expect(statusFromVTODO('',true,37)).toBe('IN_PROGRESS');
-    expect(statusFromVTODO('NEEDS-ACTION',true,1)).toBe('IN_PROGRESS');
+    expect(statusFromVTODO('NEEDS-ACTION',true,1)).toBe('TODO');
+    expect(statusFromVTODO('NEEDS-ACTION',true,50)).toBe('TODO');
+    expect(planStatusWrite('CANCELLED','TODO',true,true,37)).toEqual({status:'NEEDS-ACTION',resetProgress:false});
+    expect(planStatusWrite('IN-PROCESS','TODO',true,true,50)).toEqual({status:'NEEDS-ACTION',resetProgress:false});
     expect(statusFromVTODO('COMPLETED',true,37)).toBe('DONE');
     expect(statusFromVTODO('NEEDS-ACTION',false,37)).toBe('TODO');
   });
