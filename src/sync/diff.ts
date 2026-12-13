@@ -1,3 +1,4 @@
+import { comparableTask, restoreNativeFields } from './wireProjection';
 import { reminderSignature } from '../utils/reminders';
 import { CommonTask, Changeset, SyncChange, Conflict, ConflictStrategy } from './types';
 import { projectionSignature, interoperableProjection } from '../tasks/abyssProjection';
@@ -13,6 +14,7 @@ import { linkProjectionDiffers } from '../utils/obsidianDescriptionLink';
  * never syncs, so comparing it would make every 🛫 task re-sync forever.
  */
 export function tasksEqual(a: CommonTask, b: CommonTask): boolean {
+  a=comparableTask(a); b=comparableTask(b);
   return (
     a.title === b.title &&
     a.status === b.status &&
@@ -107,9 +109,10 @@ export function diff(
     // Recover the logical rule only from the known paired task, never an orphan.
     const relative = base ?? obs;
     const legacyRelative = !!(relative?.recurrenceWhenDone && actualCal?.recurrenceWhenDone && actualCal.recurrenceRule === relative.recurrenceRule);
-    const cal = actualCal && obs && relative?.recurrenceWhenDone && (!actualCal.recurrenceRule || legacyRelative)
+    const logicalCal = actualCal && obs && relative?.recurrenceWhenDone && (!actualCal.recurrenceRule || legacyRelative)
       ? {...actualCal, recurrenceRule:relative.recurrenceRule, recurrenceWhenDone:true}
       : actualCal;
+    const cal=logicalCal&&obs?restoreNativeFields(logicalCal,obs,base):logicalCal;
 
     if (obs && cal && base) {
       // Task exists in all three — check for changes
