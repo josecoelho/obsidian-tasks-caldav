@@ -669,11 +669,13 @@ describe('Abyss extended protocol round-trip', () => {
     expect(todo.getAllProperties('related-to').filter(p=>p.getParameter('reltype')==='DEPENDS-ON').map(p=>p.getFirstValue()).sort()).toEqual(['dep-a','dep-b']);
     const fetched=(await adapter.fetchTasks(emptyIdMapping)).find(t=>t.caldavId===base.uid);
     expect(fetched).toMatchObject({status:base.status,abyssStartDate:base.abyssStartDate,
-      scheduledDate:base.scheduledDate,dueDate:base.dueDate,createdDate:base.createdDate,
-      durationMinutes:90,recurrenceWhenDone:false,completionPolicy:'keep',timeOfDay:'08:15'});
+      scheduledDate:null,dueDate:base.dueDate,createdDate:base.createdDate,
+      durationMinutes:90,recurrenceWhenDone:false,timeOfDay:null});
     expect(fetched?.dependencyUids?.sort()).toEqual(['dep-a','dep-b']);
     expect(fetched?.abyssProjection).toEqual(expect.arrayContaining(base.abyssProjection!.filter(p=>p.name!=='x-obsidian-tracked-ms')));
     expect(raw!.data).not.toContain('X-OBSIDIAN-TRACKED-MS');
+    expect(raw!.data).not.toContain('X-OBSIDIAN-ON-COMPLETION');
+    expect(raw!.data).not.toContain('X-OBSIDIAN-SCHEDULED-DATE');
     expect(todo.getFirstPropertyValue('rrule')).toBeNull();
   });
 });
