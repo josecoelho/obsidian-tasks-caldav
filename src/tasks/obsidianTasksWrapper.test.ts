@@ -1162,3 +1162,22 @@ describe('Abyss native entry and project write guards',()=>{
         await expect(inactive.applyAbyssNativeEntries(f.task,before,after)).rejects.toThrow('not active');
     });
 });
+
+describe('referenced context privacy and missing targets',()=>{
+    test('omits uncached YAML and does not expand nested embeds',async()=>{
+        const file=new MockTFile('Context.md');file.extension='md';
+        const app={vault:{getName:()=> 'Test vault',cachedRead:jest.fn().mockResolvedValue('---\nsecret: hidden\n---\nVisible\n![[Nested]]'),getAbstractFileByPath:()=>null},metadataCache:{getFirstLinkpathDest:jest.fn((path:string)=>path==='Context'?file:null),getFileCache:()=>null}};
+        const wrapper=new ObsidianTasksWrapper(app as unknown as App);
+        const result=await wrapper.readLinkedContext('Task.md','![[Context]] ![[Missing]]');
+        expect(result).toContain('Visible');
+        expect(result).not.toContain('secret: hidden');
+        expect(result).toContain('Unavailable reference: Missing');
+        expect(app.vault.cachedRead).toHaveBeenCalledTimes(1);
+    });
+    test('does not export ambiguous or unclosed frontmatter',async()=>{
+        const file=new MockTFile('Context.md');file.extension='md';
+        const app={vault:{getName:()=> 'Test vault',cachedRead:jest.fn().mockResolvedValue('---\nsecret: hidden'),getAbstractFileByPath:()=>null},metadataCache:{getFirstLinkpathDest:()=>file,getFileCache:()=>null}};
+        const wrapper=new ObsidianTasksWrapper(app as unknown as App);
+        expect(await wrapper.readLinkedContext('Task.md','![[Context]]')).toBe('Unavailable reference: Context');
+    });
+});
