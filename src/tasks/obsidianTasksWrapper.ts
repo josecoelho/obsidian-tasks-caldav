@@ -5,6 +5,7 @@ import type { AbyssWireProperty } from './abyssProjection';
 import { nativeEntrySignature, patchNativeEntries } from './abyssInbound';
 import type { TaskStatus } from '../sync/types';
 import { stampTaskIdInLine } from '../utils/taskIdGenerator';
+import { buildObsidianUrl, type ObsidianLinkScheme } from '../utils/obsidianDescriptionLink';
 
 /** True when a line is a list checkbox task (any indent), e.g. "- [ ] x", "1. [x] y", or a bare "- [ ]". */
 export function isTaskLine(line: string): boolean {
@@ -24,6 +25,39 @@ function subtreeEnd(lines: string[], start: number): number {
     let end = start + 1;
     while (end < lines.length && lines[end].trim() && indentWidth(lines[end]) > width) end++;
     return end;
+}
+
+/** Contiguous owned description before the first real child task. */
+function descriptionEnd(lines:string[], start:number):number {
+    const parent=indentWidth(lines[start]);
+    let fence: string | undefined;
+    let end=start+1;
+    for(;end<lines.length;end++){
+        const line=lines[end];
+        if(!line.trim()){
+            let next=end+1;
+            while(next<lines.length&&!lines[next].trim())next++;
+            if(next>=lines.length||indentWidth(lines[next])<=parent||(!fence&&isTaskLine(lines[next])))break;
+            continue;
+        }
+        if(indentWidth(line)<=parent)break;
+        const marker=line.trimStart().match(/^(?:[-*+]\s+)?(`{3,}|~{3,})/)?.[1];
+        if(!fence&&isTaskLine(line))break;
+        if(marker) {
+            if(!fence)fence=marker;
+            else if(marker[0]===fence[0]&&marker.length>=fence.length)fence=undefined;
+        }
+    }
+    return end;
+}
+
+function removeIndent(line:string, columns:number):string {
+    let width=0, i=0;
+    while(i<line.length&&width<columns&&(line[i]===' '||line[i]==='\t')){
+        width=line[i]==='\t'?width+4-width%4:width+1;
+        i++;
+    }
+    return ' '.repeat(Math.max(0,width-columns))+line.slice(i);
 }
 
 /** Direct non-task child source; exclude nested task subtrees from the guard. */
@@ -374,15 +408,7 @@ export class ObsidianTasksWrapper {
             return;
         }
 
-        let noteLineCount = 0;
-        for (let i = taskIndex + 1; i < lines.length; i++) {
-            if (isTaskLine(lines[i])) break;
-            if (indentWidth(lines[i]) > indentWidth(lines[taskIndex]) && /^\s*- /.test(lines[i])) {
-                noteLineCount++;
-            } else {
-                break;
-            }
-        }
+        const noteLineCount = descriptionEnd(lines,taskIndex)-taskIndex-1;
 
         const newLines = newContent.split('\n').map(l => originalIndent + l.slice(Math.min(indentation(newContent).length, indentation(l).length)));
         lines.splice(taskIndex, 1 + noteLineCount, ...newLines);
@@ -686,23 +712,27 @@ export class ObsidianTasksWrapper {
         return inputs.filter(isEligible);
     }
 
-    /**
-     * Extract indented bullet body from file content below a task line.
-     * Body lines match /^(?:\s{2,}|\t)- (.*)$/ immediately after the task.
-     * Returns joined lines with \n, or '' if no body found.
-     */
+    /** Read direct description lines and continuation text; never consume child tasks. */
     extractBodyFromFile(fileContent: string, taskLineIndex: number): string {
-        const lines = fileContent.split('\n');
-        const noteLines: string[] = [];
+        const lines=fileContent.split(/\r?\n/);
+        const segment=lines.slice(taskLineIndex+1,descriptionEnd(lines,taskLineIndex));
+        if(!segment.length)return '';
+        const base=Math.min(...segment.filter(line=>line.trim()).map(indentWidth));
+        return segment.map(line=>{
+            if(!line.trim())return '';
+            const value=removeIndent(line,base);
+            return value.replace(/^[-*+] /,'');
+        }).join('\n');
+    }
 
-        for (let i = taskLineIndex + 1; i < lines.length; i++) {
-            if (isTaskLine(lines[i])) break;
-            const match = lines[i].match(/^\s*- (.*)$/);
-            if (!match || indentWidth(lines[i]) <= indentWidth(lines[taskLineIndex])) break;
-            noteLines.push(match[1]);
-        }
-
-        return noteLines.join('\n');
+    /** Resolve path and heading/block fragment against the source note. */
+    resolveWikiLink(sourcePath:string,target:string,scheme:ObsidianLinkScheme='native'):string|undefined {
+        const hash=target.indexOf('#');
+        const path=hash<0?target:target.slice(0,hash);
+        const fragment=hash<0?'':target.slice(hash);
+        const destination=path ? this.app.metadataCache?.getFirstLinkpathDest(path,sourcePath)?.path : sourcePath;
+        if(!destination)return undefined;
+        return buildObsidianUrl(this.app.vault.getName(),destination+fragment,scheme);
     }
 
     /**
