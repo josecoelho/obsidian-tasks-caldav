@@ -1,3 +1,4 @@
+import { parseReminderMarkers, reminderMarkdown } from '../utils/reminders';
 import { RRule } from 'rrule';
 import { CommonTask, TaskStatus } from '../sync/types';
 import { ObsidianTask } from './obsidianTasksWrapper';
@@ -24,9 +25,11 @@ export class ObsidianMapper {
    * rewritten line stays recognised under the filter — issue #93.
    */
   toCommonTask(task: ObsidianTask, taskId: string, body: string = ''): CommonTask {
+    const parsedReminders=parseReminderMarkers(this.cleanDescription(task.description), task.abyssSource===true);
     return {
       uid: taskId,
-      title: this.cleanDescription(task.description),
+      title: parsedReminders.title,
+      ...(parsedReminders.reminders.length?{reminders:parsedReminders.reminders}:{}),
       status: this.mapStatus(task),
       dueDate: this.formatDate(task.dueDate),
       startDate: this.formatDate(task.startDate),
@@ -35,6 +38,7 @@ export class ObsidianMapper {
       priority: taskPriorityFromCode(task.priority),
       tags: this.cleanTags(task.tags || []),
       recurrenceRule: task.recurrence ? this.extractRecurrenceRule(task.recurrence) : '',
+      ...(/\s+when\s+done\s*$/i.test(task.recurrence?.toText() ?? '')?{recurrenceWhenDone:true}:{}),
       body,
       ...(task.abyssProjection !== undefined ? {abyssProjection: task.abyssProjection} : {}),
       ...(task.abyssProjectImport ? {abyssProjectImport:true} : {}),
@@ -62,7 +66,7 @@ export class ObsidianMapper {
   private toEmojiMarkdown(task: CommonTask, syncTag?: string, globalFilter?: string): string {
     let line = task.statusSymbol !== undefined ? '- [' + task.statusSymbol + '] ' : task.status === 'DONE' ? '- [x] ' : '- [ ] ';
 
-    line += task.title;
+    line += task.title + reminderMarkdown(task.reminders, task.abyssStatusSymbol!==undefined);
 
     const syncTagName = this.bareTagName(syncTag);
     const globalFilterName = this.bareTagName(globalFilter);
@@ -107,7 +111,7 @@ export class ObsidianMapper {
   private toDataviewMarkdown(task: CommonTask, syncTag?: string, globalFilter?: string): string {
     let line = task.statusSymbol !== undefined ? '- [' + task.statusSymbol + '] ' : task.status === 'DONE' ? '- [x] ' : '- [ ] ';
 
-    line += task.title;
+    line += task.title + reminderMarkdown(task.reminders, false);
 
     const syncTagName = this.bareTagName(syncTag);
     const globalFilterName = this.bareTagName(globalFilter);
@@ -134,7 +138,7 @@ export class ObsidianMapper {
     if (task.recurrenceRule) {
       const text = this.rruleToText(task.recurrenceRule);
       if (text) {
-        line += ` [repeat:: ${text}]`;
+        line += ` [repeat:: ${text}${task.recurrenceWhenDone?' when done':''}]`;
       }
     }
 
