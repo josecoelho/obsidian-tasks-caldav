@@ -1,7 +1,7 @@
-import { App, Modal } from 'obsidian';
+import { App, Modal, Notice } from 'obsidian';
 import { SyncResult } from '../sync/syncEngine';
 import { CommonTask, Conflict, SyncChange } from '../sync/types';
-import { taskFields, compactTaskFields, tableTaskFields, taskFieldValue, changedTaskFields } from './taskFields';
+import { taskFields, compactTaskFields, tableTaskFields, taskFieldValue, changedTaskFields, redactedTask } from './taskFields';
 
 export class SyncResultModal extends Modal {
   private results: SyncResult[];
@@ -59,7 +59,7 @@ export class SyncResultModal extends Modal {
 
     const hasChanges = details.toObsidian.length > 0 || details.toCalDAV.length > 0;
     if (hasChanges) {
-      this.renderSection(section, 'Changes', (el) => {
+      this.renderSection(section, result.success?(this.isDryRun?'Planned changes':'Applied changes'):'Planned changes (sync failed; may be partial)', (el) => {
         if (details.toObsidian.length > 0) {
           el.createEl('h4', { text: `→ Obsidian (${details.toObsidian.length})` });
           this.renderChanges(el, details.toObsidian);
@@ -164,14 +164,14 @@ export class SyncResultModal extends Modal {
     }
 
     const toolbar = container.createDiv({cls:'sync-table-toolbar'});
-    const toggle = toolbar.createEl('button',{text:'Show compact columns'});
+    const toggle = toolbar.createEl('button',{text:'Show all columns'});
     const search = toolbar.createEl('input',{type:'search',placeholder:'Filter tasks by title or ID'});
     search.setAttribute('aria-label','Filter tasks');
     const scroll = container.createDiv({cls:'sync-table-scroll'});
     scroll.setAttribute('tabindex','0');
     scroll.setAttribute('aria-label','Task fields (horizontal scroll)');
     const table = scroll.createEl('table',{cls:'sync-task-table'});
-    let all = true;
+    let all = false;
     const render = () => {
       table.empty();
       const columns = all ? tableTaskFields : compactTaskFields;
@@ -189,7 +189,7 @@ export class SyncResultModal extends Modal {
         }
         const detail=row.createEl('td').createEl('details');
         detail.createEl('summary',{text:'Full task'});
-        this.renderTaskDetail(detail,task);
+        detail.addEventListener('toggle',()=>{if(detail.open&&!detail.querySelector('dl'))this.renderTaskDetail(detail,task);});
       }
     };
     toggle.addEventListener('click',()=>{all=!all;toggle.setText(all?'Show compact columns':'Show all columns');render();});
@@ -279,6 +279,19 @@ export class SyncResultModal extends Modal {
       });
     }
 
+    const copyBtn=actions.createEl('button',{text:'Copy redacted diagnostics'});
+    copyBtn.addEventListener('click',()=>{
+      const safe=this.results.map(result=>{
+        const details=result.details;
+        const changes=(items:SyncChange[])=>items.map(item=>({type:item.type,task:redactedTask(item.task)}));
+        return {success:result.success,created:result.created,updated:result.updated,deleted:result.deleted,
+          conflicts:result.conflicts,readbackAvailable:details.calendarReadback!==undefined,acceptedPayloadCount:details.sentWire?.length??0,
+          obsidian:details.obsidianTasks?.map(redactedTask),calendar:details.caldavTasks?.map(redactedTask),
+          baseline:details.baselineTasks?.map(redactedTask),readback:details.calendarReadback?.map(redactedTask),
+          toObsidian:changes(details.toObsidian),toCalendar:changes(details.toCalDAV)};
+      });
+      void navigator.clipboard.writeText(JSON.stringify(safe,null,2)).then(()=>new Notice('Redacted sync diagnostics copied')).catch(()=>new Notice('Could not access clipboard'));
+    });
     const closeBtn = actions.createEl('button', { text: 'Close' });
     closeBtn.addEventListener('click', () => this.close());
   }
