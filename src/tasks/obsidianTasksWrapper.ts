@@ -6,6 +6,8 @@ import { nativeEntrySignature, patchNativeEntries } from './abyssInbound';
 import type { TaskStatus } from '../sync/types';
 import { stampTaskIdInLine } from '../utils/taskIdGenerator';
 import { buildObsidianUrl, type ObsidianLinkScheme } from '../utils/obsidianDescriptionLink';
+import { cleanNotes } from '../utils/outboundText';
+import { embeddedTargets, safeContextText } from '../utils/linkedContext';
 
 /** True when a line is a list checkbox task (any indent), e.g. "- [ ] x", "1. [x] y", or a bare "- [ ]". */
 export function isTaskLine(line: string): boolean {
@@ -730,9 +732,56 @@ export class ObsidianTasksWrapper {
         const hash=target.indexOf('#');
         const path=hash<0?target:target.slice(0,hash);
         const fragment=hash<0?'':target.slice(hash);
-        const destination=path ? this.app.metadataCache?.getFirstLinkpathDest(path,sourcePath)?.path : sourcePath;
-        if(!destination)return undefined;
+        const destination=path ? this.app.metadataCache?.getFirstLinkpathDest?.(path,sourcePath)?.path : sourcePath;
+        if(!destination||!this.app.vault.getName)return undefined;
         return buildObsidianUrl(this.app.vault.getName(),destination+fragment,scheme);
+    }
+
+    /** Explicit Markdown embeds only. One level, bounded, and never interpreted as tasks. */
+    async readLinkedContext(sourcePath:string,text:string,scheme:ObsidianLinkScheme='native'):Promise<string> {
+        const targets=embeddedTargets(text);
+        const output:string[]=[];
+        let remaining=32000;
+        for(const target of targets.slice(0,8)){
+            const hash=target.indexOf('#');
+            const path=hash<0?target:target.slice(0,hash);
+            const fragment=hash<0?'':target.slice(hash+1);
+            const file=path?this.app.metadataCache?.getFirstLinkpathDest?.(path,sourcePath):this.app.vault.getAbstractFileByPath(sourcePath);
+            if(!(file instanceof TFile)||file.extension!=='md')continue;
+            const source=await this.app.vault.cachedRead(file);
+            const lines=source.split(/\r?\n/);
+            let section:string|undefined;
+            const cache=this.app.metadataCache.getFileCache(file);
+            if(!fragment) {
+                // YAML is not note context and may contain private metadata.
+                const frontmatterEnd=cache?.frontmatterPosition?.end.line;
+                section=lines.slice(frontmatterEnd===undefined?0:frontmatterEnd+1).join('\n');
+            } else if(fragment.startsWith('^')){
+                const block=cache?.blocks?.[fragment.slice(1)];
+                if(block)section=lines.slice(block.position.start.line,block.position.end.line+1).join('\n');
+            } else {
+                const headings=cache?.headings??[];
+                const matches=headings.filter(h=>h.heading===fragment);
+                if(matches.length===1){
+                    const heading=matches[0];
+                    const stop=headings.find(h=>h.position.start.line>heading.position.start.line&&h.level<=heading.level);
+                    section=lines.slice(heading.position.start.line,stop?.position.start.line??lines.length).join('\n');
+                }
+            }
+            if(section===undefined) {
+                output.push('Unavailable reference: '+target);
+                continue;
+            }
+            const value=safeContextText(cleanNotes(section,'markdown',link=>this.resolveWikiLink(file.path,link,scheme)));
+            const heading='Reference: '+target+'\n';
+            if(remaining<=heading.length)break;
+            const clipped=value.slice(0,remaining-heading.length);
+            output.push(heading+clipped+(clipped.length<value.length?'\n[Context truncated]':''));
+            remaining-=heading.length+clipped.length;
+            if(remaining<=0)break;
+        }
+        if(targets.length>8)output.push('[Additional references omitted]');
+        return output.join('\n\n');
     }
 
     /**
