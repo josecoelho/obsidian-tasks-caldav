@@ -65,3 +65,5 @@ The previous acceptance results above refer to the earlier wire contract. The ne
 Pre-release scalar acceptance: revision `97083b1` passed build/lint, 46 unit suites (754 tests), real Obsidian/Abyss 12/12 and Tasks 6/6 applicable against isolated Radicale. Coolify execution `u38qblergnmlyxiqb6ugajht`. Revision `2b6d342` additionally checks matching DTSTART/DUE value types on a new second date anchor and preservation of valid existing date-time pairs; cumulative verification is tracked separately.
 
 Final scalar/date-anchor code revision `2b6d34256ae0225d9950ea6244106be7e9849862`: build, lint and core suite with isolated real Radicale passed (49 suites, 791 tests, 86.68% branch coverage overall, thresholds unchanged). Execution `c41l6bppmm0wasn2yoqnmyun`. The other three CalDAV server suites were not rerun for this scalar follow-up.
+
+Final native provider acceptance at the same code revision `2b6d342`: Abyss 12/12 and Tasks 6/6 applicable passed in real Obsidian against isolated Radicale, execution `ipoapyy9n5ttemtqx5hqoivk` (six Abyss-specific skips for Tasks). Subsequent changes document evidence only.
