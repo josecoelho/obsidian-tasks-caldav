@@ -29,7 +29,7 @@ function obsidianSyntax(text: string): string {
     .replace(/[ \t]+\^[A-Za-z0-9-]+(?=\s*$)/gm, '');
 }
 
-function standardMarkdown(text: string): string {
+function standardMarkdown(text: string, preserveStrike = false): string {
   return text
     // Link/image labels; tolerate one nested pair of destination parentheses.
     .replace(/!?\[([^\]\n]*)\]\((?:\\.|[^()\\\n]|\((?:\\.|[^()\\\n])*\))*\)/g, '$1')
@@ -37,12 +37,12 @@ function standardMarkdown(text: string): string {
     .replace(/<((?:https?:\/\/|mailto:)[^>\s]+)>/g, '$1')
     .replace(/^[ \t]{0,3}(?:#{1,6}[ \t]+|>[ \t]?)/gm, '')
     .replace(/^[ \t]*(?:[-+*]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/gm, '')
-    .replace(/(\*\*\*|___|\*\*|__|~~|\*|_)(?=\S)(.*?\S)\1/g, '$2')
+    .replace(/(\*\*\*|___|\*\*|__|~~|\*|_)(?=\S)(.*?\S)\1/g, (whole: string, delimiter: string, inner: string) => preserveStrike && delimiter === '~~' ? whole : inner)
     .replace(/\\([\\`*_{}[\]()#+.!~>-])/g, '$1');
 }
 
 export function cleanTitle(text: string): string {
-  return transformOutsideCode(text, part => standardMarkdown(obsidianSyntax(part)), true)
+  return transformOutsideCode(text, part => standardMarkdown(obsidianSyntax(part), true), true)
     .replace(/\s+/g, ' ').trim();
 }
 
