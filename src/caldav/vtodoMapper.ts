@@ -12,7 +12,7 @@ import ICAL from 'ical.js';
 import { encodeAlarm, decodeAlarm, type AlarmSpec } from '../utils/reminders';
 import { appendLinkedContext, splitLinkedContext } from '../utils/linkedContext';
 import { planStatusWrite, statusFromVTODO, encodeAbyssSymbol, decodeAbyssSymbol } from './statusPlan';
-import { projectionSignature, type AbyssWireProperty } from '../tasks/abyssProjection';
+import { projectionSignature, interoperableProjection, type AbyssWireProperty } from '../tasks/abyssProjection';
 import { nativeEntries, nativeEntryKey, syncProjectionEntries } from '../tasks/abyssInbound';
 import { projectEntries } from '../tasks/abyssProjects';
 import { referenceEntries } from '../tasks/abyssReferences';
@@ -310,10 +310,11 @@ export class VTODOMapper {
     if(values===undefined)return;
     // Unmarked native values are adopted only after a successful baseline.
     // Unknown or unrelated foreign values/parameters remain untouched.
-    const remaining=values.slice();
-    const previous=[...syncProjectionEntries(baseline),...(projectImport?projectEntries(baseline):[])];
+    const remaining=interoperableProjection(values);
+    const previous=[...syncProjectionEntries(baseline===undefined?undefined:interoperableProjection(baseline)),...(projectImport?projectEntries(baseline):[])];
     for(const name of this.projectionNames) for(const prop of vtodo.getAllProperties(name)) {
       if(prop.getParameter('x-obsidian-managed')==='TRUE'){vtodo.removeProperty(prop);continue;}
+      if(name==='x-obsidian-time-entry'||name==='x-obsidian-tracked-ms')continue;
       const value=this.projectionValue(name,prop);
       const signature=nativeEntries([value]).length?nativeEntryKey(value):projectionSignature([value]);
       const desired=remaining.findIndex(p=>(nativeEntries([p]).length?nativeEntryKey(p):projectionSignature([p]))===signature);
@@ -456,7 +457,7 @@ export class VTODOMapper {
       ...(description.context===undefined?{}:{linkedContext:description.context}),
       calendarLink: readCalendarLink(this.stringValue(component,'description'), this.stringValue(component,'url') || undefined),
       ...(typeof component.getFirstPropertyValue('percent-complete') === 'number' ? { percentComplete: Number(component.getFirstPropertyValue('percent-complete')) } : {}),
-      ...(this.extendedFields ? { abyssProjection:this.readProjection(component), ...this.readExtendedFields(component), recurrenceWhenDone: this.stringValue(component,'x-obsidian-recurrence-when-done') === 'TRUE', completionPolicy: this.readCompletionPolicy(component), completionPolicyExplicit: this.stringValue(component,'x-obsidian-on-completion-explicit') === 'TRUE', dependencyUids: this.extractDependencies(component), caldavDependencyIds: this.extractDependencies(component), abyssStatusSymbol: decodeAbyssSymbol(this.stringValue(component, 'x-obsidian-status-symbol')), abyssStartDate: this.stringValue(component, 'x-obsidian-dtstart-role') === 'START' ? this.extractDate(component, 'dtstart') : null, createdDate: this.localDateFromInstant(this.extractDateTime(component, 'created')), cancelledDate: this.readDateExtension(component, 'x-obsidian-cancelled-date') } : {}),
+      ...(this.extendedFields ? { abyssProjection:interoperableProjection(this.readProjection(component)), legacyTimerProjection:['x-obsidian-time-entry','x-obsidian-tracked-ms'].some(name=>component.getAllProperties(name).some(p=>p.getParameter('x-obsidian-managed')==='TRUE')), ...this.readExtendedFields(component), recurrenceWhenDone: this.stringValue(component,'x-obsidian-recurrence-when-done') === 'TRUE', completionPolicy: this.readCompletionPolicy(component), completionPolicyExplicit: this.stringValue(component,'x-obsidian-on-completion-explicit') === 'TRUE', dependencyUids: this.extractDependencies(component), caldavDependencyIds: this.extractDependencies(component), abyssStatusSymbol: decodeAbyssSymbol(this.stringValue(component, 'x-obsidian-status-symbol')), abyssStartDate: this.stringValue(component, 'x-obsidian-dtstart-role') === 'START' ? this.extractDate(component, 'dtstart') : null, createdDate: this.localDateFromInstant(this.extractDateTime(component, 'created')), cancelledDate: this.readDateExtension(component, 'x-obsidian-cancelled-date') } : {}),
       ...(parentUid ? { parentUid } : {}),
     };
   }
