@@ -46,6 +46,7 @@ export interface CalDAVSettings {
   obsidianLinkScheme?: ObsidianLinkScheme;
   obsidianLinkPlacement?: ObsidianLinkPlacement;
   notesCleaning?: NotesCleaning;
+  includeLinkedContext?: boolean;
   showAutoSyncNotifications: boolean;
   /**
    * Keep passwords inside data.json instead of Obsidian's secret storage.
@@ -76,6 +77,7 @@ export const DEFAULT_CALDAV_SETTINGS: CalDAVSettings = {
   obsidianLinkScheme: 'native',
   obsidianLinkPlacement: 'both',
   notesCleaning: 'markdown',
+  includeLinkedContext: false,
   showAutoSyncNotifications: false,
 };
 
