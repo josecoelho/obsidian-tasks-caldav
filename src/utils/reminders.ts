@@ -9,7 +9,7 @@ export function parseReminderMarkers(text: string, abyss: boolean): {title:strin
     const date=new Date(day+'T'+hour+':'+minute+':'+(second??'00'));
     if(!Number.isFinite(date.getTime())||formatReminderDate(date).slice(0,16)!==day+' '+hour+':'+minute)return match;
     reminders.push(date.toISOString());return '';
-  }));
+  }),false);
   return {title:title.trim(),reminders:[...new Set(reminders)].sort()};
 }
 
