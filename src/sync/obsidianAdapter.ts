@@ -8,7 +8,7 @@ import { ObsidianMapper } from "../tasks/obsidianMapper";
 import { planParentChange } from "./parentPlan";
 import { assertAcyclicDependencies, uniqueDependencies, mergeAuthoredDependencies } from './dependencies';
 import { cleanTitle, cleanNotes, NotesCleaning } from "../utils/outboundText";
-import { externalLinkProperties, projectionSignature } from '../tasks/abyssProjection';
+import { externalLinkProperties, projectionSignature, interoperableProjection, isLocalTimerProperty } from '../tasks/abyssProjection';
 import { nativeEntries, nativeEntryRows, nativeEntrySignature } from '../tasks/abyssInbound';
 import { projectIdentity, projectSignature } from '../tasks/abyssProjects';
 import { mergeReferenceBody, referenceEntries, referenceSignature } from '../tasks/abyssReferences';
@@ -132,7 +132,8 @@ export class ObsidianAdapter {
 			const common = this.mapper.toCommonTask(task, taskId, body);
 			this.authoredText.set(taskId, {title: common.title, body: common.body});
 			if(common.abyssProjection !== undefined) {
-				const props=[...common.abyssProjection,...externalLinkProperties(common.body)];
+				common.localTimerProjection=common.abyssProjection.filter(isLocalTimerProperty);
+				const props=[...interoperableProjection(common.abyssProjection),...externalLinkProperties(common.body)];
 				const seen=new Set<string>();
 				common.abyssProjection=props.filter(p=>{if(p.name!=='link'&&p.name!=='attach')return true;const k=projectionSignature([p]);if(seen.has(k))return false;seen.add(k);return true;});
 			}
@@ -267,8 +268,9 @@ export class ObsidianAdapter {
 						// vault's value so a CalDAV rewrite doesn't erase it.
 						const localStart = this.mapper.toCommonTask(existingTask, change.task.uid).startDate;
 						let writeTarget = existingTask;
-						if(existingTask.abyssProjection!==undefined && change.task.abyssProjection!==undefined && nativeEntrySignature(existingTask.abyssProjection)!==nativeEntrySignature(change.task.abyssProjection)){
-							writeTarget=await this.wrapper.applyAbyssNativeEntries(existingTask,existingTask.abyssProjection,change.task.abyssProjection);
+						if(existingTask.abyssProjection!==undefined && change.task.abyssProjection!==undefined && nativeEntrySignature(interoperableProjection(existingTask.abyssProjection))!==nativeEntrySignature(interoperableProjection(change.task.abyssProjection))){
+							const targetProjection=[...interoperableProjection(change.task.abyssProjection),...existingTask.abyssProjection.filter(isLocalTimerProperty)];
+							writeTarget=await this.wrapper.applyAbyssNativeEntries(existingTask,existingTask.abyssProjection,targetProjection);
 						}
 						if (existingTask.abyssSource && (this.mapper.toCommonTask(existingTask, change.task.uid).status !== change.task.status || (change.task.abyssStatusSymbol != null && change.task.abyssStatusSymbol !== existingTask.status.configuration.symbol))) {
 							const result = change.task.abyssStatusSymbol == null ? await this.wrapper.applyAbyssStatus(existingTask, change.task.status) : await this.wrapper.applyAbyssStatus(existingTask, change.task.status, false, change.task.abyssStatusSymbol);
