@@ -10,12 +10,18 @@ export function statusFromVTODO(status: string, extended = false): TaskStatus {
 }
 
 /** The single wire transition planner. Ordinary Tasks preserves foreign open progress. */
-export function planStatusWrite(current: string, desired: TaskStatus, isUpdate: boolean, extended = false): {
+export function planStatusWrite(current: string, desired: TaskStatus, isUpdate: boolean, extended = false, currentProgress: number | null = null): {
   status?: typeof vtodoStatuses[TaskStatus];
   resetProgress: boolean;
+  progress?: number;
 } {
   const prior = statusFromVTODO(current, extended);
   const reopen = isUpdate && (prior === 'DONE' || prior === 'CANCELLED') && (desired === 'TODO' || desired === 'IN_PROGRESS');
+  if (extended && desired === 'IN_PROGRESS') {
+    // Manual partial progress belongs to the remote task; never replace it with a default.
+    if (currentProgress !== null && Number.isInteger(currentProgress) && currentProgress > 0 && currentProgress < 100) return { status: vtodoStatuses.IN_PROGRESS, resetProgress: false };
+    return { status: vtodoStatuses.IN_PROGRESS, resetProgress: false, progress: 50 };
+  }
   if (isUpdate && desired === 'TODO' && !extended && !reopen) return { resetProgress: false };
   return { status: vtodoStatuses[desired], resetProgress: reopen || (isUpdate && extended && prior === 'IN_PROGRESS' && desired === 'TODO') };
 }
