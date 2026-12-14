@@ -237,6 +237,13 @@ describe('native Abyss rich projections',()=>{
     expect(result.abyssProjection?.find(p=>p.name==='x-obsidian-tracked-ms')?.value).toBe('60000');
     expect(JSON.stringify(result.abyssProjection)).not.toContain('opaque');
   });
+  it('does not reclassify bare comments as descriptions even when every comment is undated',async()=>{
+    const f=fixture();
+    f.client.tasks.tree=()=>Promise.resolve(success({...observation,tree:{target:task.target,revision:task.revision,comments:[{target:'first',text:'Plain comment'},{target:'second',text:'Another comment'}],timeEntries:[],commentCount:2,timeEntryCount:0}}));
+    const [result]=await f.source.list();
+    expect(result.abyssDescription).toBe('');
+    expect(result.abyssProjection?.filter(p=>p.name==='comment').map(p=>p.value)).toEqual(['Plain comment','Another comment']);
+  });
   it('rejects an incomplete rich page instead of clearing remote data',async()=>{
     const f=fixture();
     f.client.tasks.tree=()=>Promise.resolve(success({...observation,tree:{target:task.target,revision:task.revision,comments:[],timeEntries:[],commentCount:1,timeEntryCount:0}}));
