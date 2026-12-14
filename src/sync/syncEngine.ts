@@ -73,6 +73,7 @@ export class SyncEngine {
 			obsidianLinkFormat: settings.obsidianLinkFormat,
 			notesCleaning: settings.notesCleaning,
 			includeLinkedContext: settings.includeLinkedContext,
+			commentPlacement: settings.commentPlacement,
 			getVaultName: () => app.vault.getName(),
 		});
 	}
@@ -401,6 +402,7 @@ export class SyncEngine {
 		const copy = { ...task };
 		delete copy.caldavId;
 		delete copy.calendarLink;
+		delete copy.commentReadback;
 		delete copy.wireData;
 		delete copy.localTimerProjection;
 		delete copy.legacyTimerProjection;
