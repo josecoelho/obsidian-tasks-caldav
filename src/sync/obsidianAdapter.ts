@@ -7,7 +7,7 @@ import {
 import { ObsidianMapper } from "../tasks/obsidianMapper";
 import { planParentChange } from "./parentPlan";
 import { assertAcyclicDependencies, uniqueDependencies, mergeAuthoredDependencies } from './dependencies';
-import { normalizeCommentPlacement, type CommentPlacement } from '../utils/commentPlacement';
+import { cleanComment, restoreAuthoredComments, normalizeCommentPlacement, type CommentPlacement } from '../utils/commentPlacement';
 import { cleanTitle, cleanNotes, NotesCleaning } from "../utils/outboundText";
 import { externalLinkProperties, projectionSignature, interoperableProjection, isLocalTimerProperty } from '../tasks/abyssProjection';
 import { nativeEntries, nativeEntryRows, nativeEntrySignature } from '../tasks/abyssInbound';
@@ -137,7 +137,8 @@ export class ObsidianAdapter {
 			if(common.abyssProjection !== undefined) {
 				common.commentPlacement=normalizeCommentPlacement(this.settings.commentPlacement);
 				common.localTimerProjection=common.abyssProjection.filter(isLocalTimerProperty);
-				const props=[...interoperableProjection(common.abyssProjection),...externalLinkProperties(common.body)];
+				const resolve=(target:string)=>this.wrapper.resolveWikiLink?.(task.taskLocation.path,target,this.settings.obsidianLinkScheme);
+				const props=[...interoperableProjection(common.abyssProjection).flatMap(p=>p.name==='comment'?(cleanComment(p,this.settings.notesCleaning,resolve)??[]):[p]),...externalLinkProperties(cleanNotes(common.body,'markdown'))];
 				const seen=new Set<string>();
 				common.abyssProjection=props.filter(p=>{if(p.name!=='link'&&p.name!=='attach')return true;const k=projectionSignature([p]);if(seen.has(k))return false;seen.add(k);return true;});
 			}
@@ -272,9 +273,11 @@ export class ObsidianAdapter {
 						// vault's value so a CalDAV rewrite doesn't erase it.
 						const localStart = this.mapper.toCommonTask(existingTask, change.task.uid).startDate;
 						let writeTarget = existingTask;
-						if(existingTask.abyssProjection!==undefined && change.task.abyssProjection!==undefined && nativeEntrySignature(interoperableProjection(existingTask.abyssProjection))!==nativeEntrySignature(interoperableProjection(change.task.abyssProjection))){
-							const targetProjection=[...interoperableProjection(change.task.abyssProjection),...existingTask.abyssProjection.filter(isLocalTimerProperty)];
-							writeTarget=await this.wrapper.applyAbyssNativeEntries(existingTask,existingTask.abyssProjection,targetProjection);
+						if(existingTask.abyssProjection!==undefined && change.task.abyssProjection!==undefined){
+							const resolve=(target:string)=>this.wrapper.resolveWikiLink?.(existingTask.taskLocation.path,target,this.settings.obsidianLinkScheme);
+							const targetProjection=[...restoreAuthoredComments(existingTask.abyssProjection,interoperableProjection(change.task.abyssProjection),this.settings.notesCleaning,resolve),...existingTask.abyssProjection.filter(isLocalTimerProperty)];
+							if(nativeEntrySignature(existingTask.abyssProjection)!==nativeEntrySignature(targetProjection))
+								writeTarget=await this.wrapper.applyAbyssNativeEntries(existingTask,existingTask.abyssProjection,targetProjection);
 						}
 						if (existingTask.abyssSource && (this.mapper.toCommonTask(existingTask, change.task.uid).status !== change.task.status || (change.task.abyssStatusSymbol != null && change.task.abyssStatusSymbol !== existingTask.status.configuration.symbol))) {
 							const result = change.task.abyssStatusSymbol == null ? await this.wrapper.applyAbyssStatus(existingTask, change.task.status) : await this.wrapper.applyAbyssStatus(existingTask, change.task.status, false, change.task.abyssStatusSymbol);
