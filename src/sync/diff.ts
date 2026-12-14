@@ -1,4 +1,5 @@
 import { comparableTask, restoreNativeFields } from './wireProjection';
+import { commentPlacementDiffers } from '../utils/commentPlacement';
 import { reminderSignature } from '../utils/reminders';
 import { CommonTask, Changeset, SyncChange, Conflict, ConflictStrategy } from './types';
 import { projectionSignature, interoperableProjection } from '../tasks/abyssProjection';
@@ -125,7 +126,8 @@ export function diff(
       const calChanged = !tasksEqual(cal, base) || calNativeChanged || calProjectChanged;
       const linkChanged = obs.obsidianLinkPlacement !== undefined && cal.calendarLink !== undefined && linkProjectionDiffers({url:obs.obsidianUrl, sourceUrl:obs.obsidianSourceUrl, previousUrl:base.obsidianUrl, placement:obs.obsidianLinkPlacement, format:obs.obsidianLinkFormat ?? 'raw'}, cal.calendarLink);
       const contextChanged=obs.linkedContext!==undefined && (obs.linkedContext||'')!==(cal.linkedContext||'');
-      const projectionChanged=!!actualCal?.legacyTimerProjection || contextChanged || linkChanged || (obs.abyssProjection!==undefined && projectionSignature(obs.abyssProjection)!==projectionSignature(cal.abyssProjection));
+      const commentsChanged=obs.commentPlacement!==undefined && actualCal?.commentReadback!==undefined && commentPlacementDiffers(obs.abyssProjection,obs.commentPlacement,actualCal.commentReadback);
+      const projectionChanged=!!actualCal?.legacyTimerProjection || contextChanged || linkChanged || commentsChanged || (obs.abyssProjection!==undefined && projectionSignature(obs.abyssProjection)!==projectionSignature(cal.abyssProjection));
 
       if (obsChanged && calChanged) {
         if (tasksEqual(obs, cal) && (!nativeBaseline || syncProjectionSignature(obs.abyssProjection)===syncProjectionSignature(cal.abyssProjection)) && (!projectManaged||projectSignature(obs.abyssProjection)===projectSignature(cal.abyssProjection))) {
