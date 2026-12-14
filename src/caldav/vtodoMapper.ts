@@ -10,6 +10,7 @@ export interface CalendarObject {
 
 import ICAL from 'ical.js';
 import { encodeAlarm, decodeAlarm, type AlarmSpec } from '../utils/reminders';
+import { appendCommentBlock, commentBlock, commentsOnly, mergeCommentReadback, splitCommentBlock } from '../utils/commentPlacement';
 import { appendLinkedContext, splitLinkedContext } from '../utils/linkedContext';
 import { wireStart, wireClock } from '../sync/wireProjection';
 import { planStatusWrite, statusFromVTODO } from './statusPlan';
@@ -107,7 +108,7 @@ export class VTODOMapper {
     vtodo.updatePropertyWithValue('last-modified', now);
     vtodo.updatePropertyWithValue('summary', task.title);
 
-    const projectedBody = appendLinkedContext(task.body,task.linkedContext);
+    const projectedBody = appendCommentBlock(appendLinkedContext(task.body,task.linkedContext),task.commentPlacement?commentBlock(task.abyssProjection,task.commentPlacement):'');
     const placement = task.obsidianLinkPlacement ?? (task.obsidianUrl ? 'both' : undefined);
     const format = task.obsidianLinkFormat ?? this.linkFormat;
     if (placement !== undefined) {
@@ -125,7 +126,8 @@ export class VTODOMapper {
       for (const name of ['x-obsidian-status-symbol','x-obsidian-dtstart-role','x-obsidian-scheduled-date','x-obsidian-time','x-obsidian-cancelled-date','x-obsidian-duration','x-obsidian-estimate-managed','x-obsidian-on-completion','x-obsidian-on-completion-explicit','x-obsidian-recurrence-when-done']) vtodo.removeAllProperties(name);
     }
     this.applyStatus(vtodo, task.status, isUpdate);
-    this.applyProjection(vtodo,task.abyssProjection,task.managedProjectionBefore,task.abyssProjectImport===true);
+    const properties = task.commentPlacement==='description'?task.abyssProjection?.filter(p=>p.name!=='comment'):task.abyssProjection;
+    this.applyProjection(vtodo,properties,task.managedProjectionBefore,task.abyssProjectImport===true);
     // DTSTART is the standard earliest-start anchor. A separate planned date
     // and an unanchored/ambiguous wall clock remain native task metadata.
     const dtstart = wireStart(task);
@@ -432,7 +434,11 @@ export class VTODOMapper {
     // clients) move into tags[], so corrupted tasks heal instead of gaining
     // a duplicate tag on every sync — issue #114.
     const summary = this.stringValue(component, 'summary');
-    const description=splitLinkedContext(this.stripObsidianLinks(this.stringValue(component,'description')));
+    const rawDescription=this.stripObsidianLinks(this.stringValue(component,'description'));
+    const comments=this.extendedFields?splitCommentBlock(rawDescription):{body:rawDescription,block:'',mirror:false,entries:[]};
+    const description=splitLinkedContext(comments.body);
+    const properties=this.extendedFields?interoperableProjection(this.readProjection(component)):[];
+    const commentReadback={block:comments.block,mirror:comments.mirror,entries:comments.entries,fieldEntries:commentsOnly(properties)};
     const parentUid = this.extractParent(component);
     const rawProgress=component.getFirstPropertyValue('percent-complete');
     const progress=typeof rawProgress==='number'?rawProgress:null;
@@ -453,7 +459,7 @@ export class VTODOMapper {
       ...(description.context===undefined?{}:{linkedContext:description.context}),
       calendarLink: readCalendarLink(this.stringValue(component,'description'), this.stringValue(component,'url') || undefined),
       ...(progress===null?{}:{percentComplete:progress}),
-      ...(this.extendedFields ? { abyssProjection:interoperableProjection(this.readProjection(component)), legacyTimerProjection:['x-obsidian-time-entry','x-obsidian-tracked-ms'].some(name=>component.getAllProperties(name).some(p=>p.getParameter('x-obsidian-managed')==='TRUE')), ...this.readExtendedFields(component), recurrenceWhenDone: false, dependencyUids: this.extractDependencies(component), caldavDependencyIds: this.extractDependencies(component), abyssStartDate: this.extractDate(component, 'dtstart'), createdDate: this.localDateFromInstant(this.extractDateTime(component, 'created')) } : {}),
+      ...(this.extendedFields ? { abyssProjection:mergeCommentReadback(properties,commentReadback), commentReadback, legacyTimerProjection:['x-obsidian-time-entry','x-obsidian-tracked-ms'].some(name=>component.getAllProperties(name).some(p=>p.getParameter('x-obsidian-managed')==='TRUE')), ...this.readExtendedFields(component), recurrenceWhenDone: false, dependencyUids: this.extractDependencies(component), caldavDependencyIds: this.extractDependencies(component), abyssStartDate: this.extractDate(component, 'dtstart'), createdDate: this.localDateFromInstant(this.extractDateTime(component, 'created')) } : {}),
       ...(parentUid ? { parentUid } : {}),
     };
   }
