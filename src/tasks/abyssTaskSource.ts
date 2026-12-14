@@ -1,5 +1,6 @@
 import { projectRef, projectIdentity, planProjectPatch, type ProjectSchema, type ProjectPatch } from './abyssProjects';
 import type { AbyssWireProperty } from './abyssProjection';
+import { cleanNotes } from '../utils/outboundText';
 import { projectProperties, externalLinkProperties, type AbyssComment, type AbyssSession, type AbyssProject } from './abyssProjection';
 import type { ObsidianTask } from './obsidianTasksWrapper';
 import { dependencyIds, validTime, validDuration } from './taskSource';
@@ -198,7 +199,7 @@ export class AbyssTaskSource {
               // The provider distinguishes explicit description carriers, bare comments
               // and timer entries. Never reclassify plain comments as descriptions.
               task.abyssDescription=description ?? '';
-              task.abyssProjection.push(...externalLinkProperties([snapshot.markdownTitle,description??'',...[...comments.values()].map(c=>c.text)].join('\n')));
+              task.abyssProjection.push(...externalLinkProperties([snapshot.markdownTitle,description??'',...[...comments.values()].map(c=>c.text)].map(text=>cleanNotes(text,'markdown')).join('\n')));
             }
             tasks.push(task);
           }
