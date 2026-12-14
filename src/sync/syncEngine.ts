@@ -6,6 +6,7 @@ import { CalDAVSettings, CalendarMapping, IdMapping, SyncDirection } from "../ty
 import { CalDAVAdapter } from "./caldavAdapter";
 import { ObsidianAdapter } from "./obsidianAdapter";
 import { diff } from "./diff";
+import { expectedCommentSnapshot, reconcileCalendarComments } from '../utils/commentPlacement';
 import { projectEntries } from '../tasks/abyssProjects';
 import { syncProjectionEntries } from '../tasks/abyssInbound';
 import { applicableChanges } from "./applicableChanges";
@@ -362,7 +363,10 @@ export class SyncEngine {
 		const baselineMap = new Map<string, CommonTask>();
 
 		for (const task of obsidianTasks) {
-			baselineMap.set(task.uid, task);
+			const remote=caldavTasks.find(t=>t.uid===task.uid);
+			const old=this.storage.getBaseline().find(t=>t.uid===task.uid);
+			const observed=remote&&task.commentPlacement?reconcileCalendarComments(remote,old):undefined;
+			baselineMap.set(task.uid,observed?.commentReadback?{...task,commentPlacement:observed.commentPlacement??task.commentPlacement,commentReadback:observed.commentReadback}:task);
 		}
 		for (const task of caldavTasks) {
 			// An unmapped CalDAV task has no stable Obsidian identity to persist;
@@ -402,6 +406,10 @@ export class SyncEngine {
 		const copy = { ...task };
 		delete copy.caldavId;
 		delete copy.calendarLink;
+		if(copy.commentReadback && copy.commentPlacement){
+			const {block,entries,fieldEntries}=copy.commentReadback;
+			copy.commentSnapshot={block,entries,fieldEntries};
+		}else if(copy.commentPlacement)copy.commentSnapshot=expectedCommentSnapshot(copy);
 		delete copy.commentReadback;
 		delete copy.wireData;
 		delete copy.localTimerProjection;
