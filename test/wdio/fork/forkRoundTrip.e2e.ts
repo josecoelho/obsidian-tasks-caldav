@@ -270,6 +270,42 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
     expect(finalRow.todo.getFirstPropertyValue('x-obsidian-time-entry')).toBeTruthy();
   });
 
+  it('reconciles an edited plain comment copy and preserves private authored text',async function(){
+    if(!abyss)this.skip();
+    const title='Fork marker-free comments';
+    await browser.executeObsidian(async ({app},name)=>{
+      await app.vault.create('CommentCopy.md',[
+        '- [ ] '+name+' #sync',
+        '    - > Original description',
+        '    - First comment',
+        '    - 2026-12-12: ==Highlight== %%PRIVATE-COMMENT%%',
+        '    - %%PRIVATE-ONLY%%'
+      ].join('\n'));
+    },title);
+    await waitForProvider(title);
+    await syncNow();
+    const row=(await serverTasks(calendarName)).find(x=>x.todo.getFirstPropertyValue('summary')===title)!;
+    const desc=String(row.todo.getFirstPropertyValue('description'));
+    expect(desc).toContain('Original description\n\n- First comment\n- 2026-12-12: Highlight');
+    expect(desc).not.toContain('[Obsidian comments');
+    expect(row.root.toString()).not.toContain('PRIVATE-');
+    expect(row.todo.getAllProperties('comment')).toHaveLength(2);
+    row.todo.updatePropertyWithValue('description',desc.replace('First comment','Edited from phone'));
+    await putVtodo(calendarName,String(row.todo.getFirstPropertyValue('uid')),row.root.toString());
+    await syncNow();
+    const content=()=>browser.executeObsidian(async ({app})=>app.vault.read(app.vault.getAbstractFileByPath('CommentCopy.md') as any));
+    expect(await content()).toContain('Edited from phone');
+    expect(await content()).toContain('==Highlight== %%PRIVATE-COMMENT%%');
+    expect(await content()).toContain('%%PRIVATE-ONLY%%');
+    expect(await content()).not.toContain('First comment');
+    await syncNow();await syncNow();
+    const final=(await serverTasks(calendarName)).find(x=>x.todo.getFirstPropertyValue('summary')===title)!;
+    expect(final.todo.getAllProperties('comment').map(p=>p.getFirstValue())).toContain('Edited from phone');
+    expect(final.root.toString()).not.toContain('PRIVATE-');
+    expect(String(final.todo.getFirstPropertyValue('description'))).toContain('- Edited from phone');
+    expect(await content()).not.toContain('First comment');
+  });
+
   it('imports safe external references and attachments into the native description without embedding',async function(){
     if(!abyss)this.skip();
     const title='Fork rich metadata check';
