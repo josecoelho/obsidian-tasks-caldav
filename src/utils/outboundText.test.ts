@@ -20,6 +20,11 @@ describe('outbound text projection', () => {
     expect(cleanNotes(note)).toBe('Literal `[[not a link]]`\n```md\n[[inside]]\n```\nOK');
     expect(cleanNotes(note, 'plain')).toBe('Literal [[not a link]]\n[[inside]]\nOK');
   });
+  it('does not leak private spans that contain code or unmatched hidden text',()=>{
+    expect(cleanNotes('Before %%secret `inside` more%% after')).toBe('Before  after');
+    expect(cleanNotes('Before %%secret')).toBe('Before ');
+    expect(cleanNotes('Literal `%%literal%%`')).toBe('Literal `%%literal%%`');
+  });
   it('preserves authored markup if server text is unchanged, accepts actual edits', () => {
     const authored = {title: '[[A|Alpha]]', body: '==note=='};
     expect(preserveAuthoredText({title:'Alpha', body:'note'}, authored)).toEqual(authored);
