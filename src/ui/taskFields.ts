@@ -14,6 +14,7 @@ const labels: Partial<Record<keyof CommonTask,string>> = {
   body:'Notes', linkedContext:'Referenced context (read-only)', obsidianUrl:'Generated link', obsidianLinkPlacement:'Link placement',
   obsidianLinkFormat:'Link format', calendarLink:'Observed URL / description link',
   localTimerProjection:'Local timer history (not synced)', legacyTimerProjection:'Legacy timer fields on server',
+  commentPlacement:'Comment placement', commentReadback:'Observed comment fields',
   abyssProjection:'Additional properties', wireData:'Raw VTODO',
 };
 
@@ -43,7 +44,7 @@ export function redactedTask(task:CommonTask):Record<string,string|number|boolea
     const value=task[field.key];
     if(value===undefined)fields[field.label]='not supplied';
     else if(value===null||value==='')fields[field.label]='empty';
-    else if(['status','priority','percentComplete','recurrenceWhenDone','durationMinutes','completionPolicy','obsidianLinkPlacement','obsidianLinkFormat'].includes(field.key)&&(typeof value==='number'||typeof value==='boolean'||typeof value==='string'))fields[field.label]=value;
+    else if(['status','priority','percentComplete','recurrenceWhenDone','durationMinutes','completionPolicy','obsidianLinkPlacement','obsidianLinkFormat','commentPlacement'].includes(field.key)&&(typeof value==='number'||typeof value==='boolean'||typeof value==='string'))fields[field.label]=value;
     else if(Array.isArray(value))fields[field.label]=value.length;
     else fields[field.label]='present';
   }
