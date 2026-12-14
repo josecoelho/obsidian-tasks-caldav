@@ -10,7 +10,7 @@ export interface CalendarObject {
 
 import ICAL from 'ical.js';
 import { encodeAlarm, decodeAlarm, type AlarmSpec } from '../utils/reminders';
-import { appendCommentBlock, commentBlock, commentsOnly, mergeCommentReadback, splitCommentBlock } from '../utils/commentPlacement';
+import { appendCommentBlock, commentBlock, commentsOnly, mergeCommentReadback, readCommentCopies } from '../utils/commentPlacement';
 import { appendLinkedContext, splitLinkedContext } from '../utils/linkedContext';
 import { wireStart, wireClock } from '../sync/wireProjection';
 import { planStatusWrite, statusFromVTODO } from './statusPlan';
@@ -435,10 +435,11 @@ export class VTODOMapper {
     // a duplicate tag on every sync — issue #114.
     const summary = this.stringValue(component, 'summary');
     const rawDescription=this.stripObsidianLinks(this.stringValue(component,'description'));
-    const comments=this.extendedFields?splitCommentBlock(rawDescription):{body:rawDescription,block:'',mirror:false,entries:[]};
-    const description=splitLinkedContext(comments.body);
     const properties=this.extendedFields?interoperableProjection(this.readProjection(component)):[];
-    const commentReadback={block:comments.block,mirror:comments.mirror,entries:comments.entries,fieldEntries:commentsOnly(properties)};
+    const owned=this.extendedFields?component.getAllProperties('comment').filter(p=>p.getParameter('x-obsidian-managed')==='TRUE').map(p=>this.projectionValue('comment',p)):[];
+    const comments=this.extendedFields?readCommentCopies(rawDescription,commentsOnly(properties),owned):{body:rawDescription,readback:{rawBody:rawDescription,block:'',entries:[],fieldEntries:[],mirror:false}};
+    const description=splitLinkedContext(this.extendedFields?comments.body:rawDescription);
+    const commentReadback=comments.readback;
     const parentUid = this.extractParent(component);
     const rawProgress=component.getFirstPropertyValue('percent-complete');
     const progress=typeof rawProgress==='number'?rawProgress:null;
