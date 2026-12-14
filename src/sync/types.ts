@@ -1,4 +1,5 @@
 import type { CalendarLinkProjection, ObsidianLinkPlacement, ObsidianLinkFormat } from '../utils/obsidianDescriptionLink';
+import type { CommentPlacement, CommentReadback } from '../utils/commentPlacement';
 import type { AbyssWireProperty } from '../tasks/abyssProjection';
 
 export type TaskStatus = 'TODO' | 'IN_PROGRESS' | 'DONE' | 'CANCELLED';
@@ -40,6 +41,9 @@ export interface CommonTask {
   completionPolicyExplicit?: boolean;
   /** Outbound native Abyss metadata, never used to overwrite a local task. */
   abyssProjection?: AbyssWireProperty[];
+  commentPlacement?: CommentPlacement;
+  /** Physical comment locations observed on the server, not persisted. */
+  commentReadback?: CommentReadback;
   /** Local timer entries for diagnostics only, never sent or persisted. */
   localTimerProjection?: AbyssWireProperty[];
   /** Server has our old timer fields, eligible for explicit cleanup. */
