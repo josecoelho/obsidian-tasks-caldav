@@ -388,7 +388,7 @@ class CalDAVSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName('Task source')
-			.setDesc('Automatic selection prefers the original task provider when both are enabled. The alternative provider supports extended time fields.')
+			.setDesc('Auto-detect prefers Abyss when both supported providers are enabled. Select Tasks or Abyss explicitly to keep using that provider.')
 			.addDropdown(dropdown => dropdown.addOption('auto', 'Auto-detect').addOption('tasks', 'Tasks').addOption('abyss', 'Abyss')
 				.setValue(this.plugin.settings.taskSource ?? 'auto')
 				.onChange(async value => {
@@ -440,7 +440,7 @@ class CalDAVSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName('Comment placement (Abyss)')
-			.setDesc('Many task apps, including Nextcloud Tasks and Tasks.org, do not show CalDAV comments. Choose Description or Both to keep comments visible.')
+			.setDesc('Only applies to Abyss. Many task apps, including Nextcloud Tasks and Tasks.org, do not show CalDAV comments. Choose Description or Both to keep comments visible.')
 			.addDropdown(dropdown=>dropdown
 				.addOption('description','Description only')
 				.addOption('comment','Comment field only')
