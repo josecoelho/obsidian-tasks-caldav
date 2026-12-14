@@ -388,6 +388,7 @@ class CalDAVSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName('Task source')
+			// eslint-disable-next-line obsidianmd/ui/sentence-case -- Abyss and Tasks are provider names.
 			.setDesc('Auto-detect prefers Abyss when both supported providers are enabled. Select Tasks or Abyss explicitly to keep using that provider.')
 			.addDropdown(dropdown => dropdown.addOption('auto', 'Auto-detect').addOption('tasks', 'Tasks').addOption('abyss', 'Abyss')
 				.setValue(this.plugin.settings.taskSource ?? 'auto')
@@ -440,6 +441,7 @@ class CalDAVSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl)
 			.setName('Comment placement')
+			// eslint-disable-next-line obsidianmd/ui/sentence-case -- Abyss is a provider name.
 			.setDesc('Applies to Abyss tasks only. Many calendar clients do not display comments. Choose description or both to keep them visible.')
 			.addDropdown(dropdown=>dropdown
 				.addOption('description','Description only')
