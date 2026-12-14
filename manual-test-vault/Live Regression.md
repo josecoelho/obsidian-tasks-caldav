@@ -90,3 +90,15 @@ No need to rerun the entire fixture. Keep the existing IDs and test calendar.
 7. REG-08 (progress) and REG-03 (link placement) still need a result if not yet tested.
 
 Observed UI outcomes are not evidence of absent wire fields. Do not edit the existing remote description just to inspect its markup; use the read-only raw report first.
+
+
+## Comment placement follow-up
+
+Use REG-10 and this task to test the distinction between description and comments:
+- [ ] REG-16 Undated and dated comments #demo
+    - > Explicit description line one
+    - Undated comment one
+    - > Explicit description line two
+    - 2026-12-14: Dated comment two
+
+Set **Comment placement (Abyss)** to Both. The calendar note contains the two description lines and a separate generated comment section with both comments; the raw VTODO also contains two COMMENT properties. Switch to Description only, preview and sync without editing the task: the visible section stays, owned COMMENT properties disappear. Switch to Comment field only: the note contains only the two explicit description lines and the raw VTODO contains two COMMENT properties. Switch back to Both and sync twice; verify there are still only two native comments in Obsidian and no duplicate generated section. REG-10's time log still stays local. For comment-only tasks (including X02), the source description is empty; undated bullets are no longer duplicated as description. Use the actual installed candidate containing this setting.
