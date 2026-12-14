@@ -110,7 +110,7 @@ export class SyncEngine {
 			const baseline = this.getOrSeedBaseline(obsidianTasks, caldavTasks, idMapping);
 			before = {obsidianTasks,caldavTasks,baselineTasks:baseline};
 
-			const changeset = diff(obsidianTasks, caldavTasks, baseline, this.conflictStrategy(),{commentPolicy:this.settings.commentConflictPolicy,decisions,merge:this.direction()==='bidirectional'});
+			const changeset = diff(obsidianTasks, caldavTasks, baseline, this.conflictStrategy(),{commentPolicy:this.settings.commentConflictPolicy,decisions,merge:this.direction()==='bidirectional',direction:this.direction()});
 			const applicable = applicableChanges(changeset, this.direction());
 			before={...before,toObsidian:applicable.toObsidian,toCalDAV:applicable.toCalDAV,conflictDetails:applicable.conflicts};
 
@@ -371,6 +371,7 @@ export class SyncEngine {
 		const changed=new Set([...changeset.toObsidian,...changeset.toCalDAV].map(c=>c.task.uid));
 		const remoteByUid=new Map(caldavTasks.map(t=>[t.uid,t]));
 		const oldByUid=new Map(this.storage.getBaseline().map(t=>[t.uid,t]));
+		for(const uid of pending){const old=oldByUid.get(uid);if(old)baselineMap.set(uid,old);}
 		for (const task of obsidianTasks) {
 			const remote=remoteByUid.get(task.uid);
 			const old=oldByUid.get(task.uid);

@@ -258,11 +258,13 @@ export class SyncResultModal extends Modal {
 
       const obsCol = grid.createDiv({ cls: 'sync-conflict-col' });
       obsCol.createEl('h6', { text: 'Obsidian' });
-      this.renderTaskDetail(obsCol, conflict.obsidianVersion);
+      if(conflict.missingSide==='obsidian')obsCol.createEl('p',{text:'Deleted'});
+      else this.renderTaskDetail(obsCol, conflict.obsidianVersion);
 
       const calCol = grid.createDiv({ cls: 'sync-conflict-col' });
       calCol.createEl('h6', { text: 'Calendar' });
-      this.renderTaskDetail(calCol, conflict.caldavVersion);
+      if(conflict.missingSide==='calendar')calCol.createEl('p',{text:'Deleted'});
+      else this.renderTaskDetail(calCol, conflict.caldavVersion);
 
       const baseCol = grid.createDiv({ cls: 'sync-conflict-col' });
       baseCol.createEl('h6', { text: 'Baseline' });

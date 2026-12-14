@@ -1097,7 +1097,7 @@ describe('SyncEngine', () => {
     it('should update existing task in vault when CalDAV has changes', async () => {
       const baseline = {
         uid: '20250101-abc',
-        description: 'Original task',
+        title: 'Original task',
         status: 'TODO' as const,
         dueDate: null,
         startDate: null,
@@ -1127,7 +1127,7 @@ describe('SyncEngine', () => {
       });
       mockFindTaskById.mockReturnValue(obsTask);
 
-      const engine = new SyncEngine(new App(), makeCalendarMapping(), makeSettings());
+      const engine = new SyncEngine(new App(), makeCalendarMapping({obsidianTag:'sync'}), makeSettings());
       await engine.initialize();
       const result = await engine.sync();
 
@@ -1140,7 +1140,7 @@ describe('SyncEngine', () => {
     it('should use toggle command when CalDAV marks task as done', async () => {
       const baseline = {
         uid: '20250101-abc',
-        description: 'Task to complete',
+        title: 'Task to complete',
         status: 'TODO' as const,
         dueDate: '2025-07-01',
         startDate: null,
@@ -1156,6 +1156,7 @@ describe('SyncEngine', () => {
         description: 'Task to complete',
         id: '20250101-abc',
         tags: ['#sync'],
+        dueDate: { format: () => '2025-07-01' } as unknown as ObsidianTask['dueDate'],
         originalMarkdown: '- [ ] Task to complete 📅 2025-07-01 🆔 20250101-abc #sync',
       });
 
@@ -1180,7 +1181,7 @@ describe('SyncEngine', () => {
       });
       mockFindTaskById.mockReturnValue(obsTask);
 
-      const engine = new SyncEngine(new App(), makeCalendarMapping(), makeSettings());
+      const engine = new SyncEngine(new App(), makeCalendarMapping({obsidianTag:'sync'}), makeSettings());
       await engine.initialize();
       const result = await engine.sync();
 
@@ -1402,6 +1403,7 @@ describe('SyncEngine', () => {
         description: 'Recurring task',
         id: 'task-001',
         tags: ['#sync'],
+        dueDate: { format: () => '2025-07-01' } as unknown as ObsidianTask['dueDate'],
         originalMarkdown: '- [ ] Recurring task 📅 2025-07-01 🔁 every week 🆔 task-001 #sync',
         recurrence: { toText: () => 'every week' } as ObsidianTask['recurrence'],
       });
@@ -1437,7 +1439,7 @@ describe('SyncEngine', () => {
           '- [x] Recurring task 📅 2025-07-01 ✅ 2025-07-15 🆔 task-001 #sync\n- [ ] Recurring task 📅 2025-07-08 🔁 every week 🆔 task-002 #sync',
       );
 
-      const engine = new SyncEngine(new App(), makeCalendarMapping(), makeSettings());
+      const engine = new SyncEngine(new App(), makeCalendarMapping({obsidianTag:'sync'}), makeSettings());
       await engine.initialize();
       const result = await engine.sync();
 
@@ -1582,7 +1584,7 @@ describe('SyncEngine', () => {
       });
       mockFindTaskById.mockReturnValue(obsTask);
 
-      const engine = new SyncEngine(new App(), makeCalendarMapping(), makeSettings());
+      const engine = new SyncEngine(new App(), makeCalendarMapping({obsidianTag:'sync'}), makeSettings());
       await engine.initialize();
       const result = await engine.sync();
 
@@ -1726,7 +1728,7 @@ describe('SyncEngine', () => {
       });
       mockFindTaskById.mockReturnValue(obsTask);
 
-      const engine = new SyncEngine(new App(), makeCalendarMapping(), makeSettings());
+      const engine = new SyncEngine(new App(), makeCalendarMapping({obsidianTag:'sync'}), makeSettings());
       await engine.initialize();
       const result = await engine.sync();
 
@@ -2027,5 +2029,25 @@ describe('SyncEngine', () => {
       expect(updates[0]).toEqual({ pullDone: 0, pullTotal: 1, pushDone: 0, pushTotal: 1 });
       expect(updates[updates.length - 1]).toEqual({ pullDone: 1, pullTotal: 1, pushDone: 1, pushTotal: 1 });
     });
+  });
+});
+
+
+describe('manual conflict baseline safety',()=>{
+  it('holds a conflicted task, preserves its baseline and applies an explicit choice',async()=>{
+    const base:CommonTask={uid:'20250101-abc',title:'Original',status:'TODO',dueDate:null,startDate:null,scheduledDate:null,completedDate:null,priority:'none',tags:[],recurrenceRule:'',body:''};
+    mockGetAllTasksWithBody.mockResolvedValue(withBody(makeObsidianTask({description:'Local',id:base.uid,originalMarkdown:'- [ ] Local 🆔 20250101-abc #sync'})));
+    mockFetchVTODOs.mockResolvedValue([makeCalObj('caldav-abc','Remote')]);
+    mockGetBaseline.mockReturnValue([base]);
+    mockGetIdMapping.mockReturnValue({taskIdToCaldavUid:{[base.uid]:'caldav-abc'},caldavUidToTaskId:{'caldav-abc':base.uid}});
+    const engine=new SyncEngine(new App(),makeCalendarMapping({obsidianTag:'sync'}),makeSettings({requireManualConflictResolution:true}));
+    await engine.initialize();
+    const held=await engine.sync();
+    expect(held.details.conflictDetails[0]).toMatchObject({uid:base.uid,unresolved:true});
+    expect(held.details.toCalDAV).toEqual([]);expect(held.details.toObsidian).toEqual([]);
+    expect(mockSetBaseline).toHaveBeenLastCalledWith([base]);
+    const conflict=held.details.conflictDetails[0];
+    const decided=await engine.sync({dryRun:true,decisions:{[base.uid]:{key:conflict.decisionKey!,choice:'caldav-wins'}}});
+    expect(decided.details.toObsidian[0].task.title).toBe('Remote');
   });
 });

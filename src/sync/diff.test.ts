@@ -625,3 +625,15 @@ describe('merge-first and manual conflict review',()=>{
     expect(result.toCalDAV[0].task).toMatchObject({title:'Remote',body:'Remote note',priority:'high'});
   });
 });
+
+describe('delete versus edit safety',()=>{
+  it('does not silently delete a changed task and can restore the selected side',()=>{
+    const base=makeCommonTask(),obs={...base,title:'Edited locally'};
+    const held=diff([obs],[],[base],'manual');
+    expect(held.toObsidian).toEqual([]);expect(held.toCalDAV).toEqual([]);
+    expect(held.conflicts[0]).toMatchObject({missingSide:'calendar',unresolved:true});
+    expect(diff([obs],[],[base],'obsidian-wins').toCalDAV[0]).toMatchObject({type:'create',task:obs});
+    const cal={...base,title:'Edited remotely'};
+    expect(diff([], [cal],[base],'caldav-wins').toObsidian[0]).toMatchObject({type:'create',task:cal});
+  });
+});

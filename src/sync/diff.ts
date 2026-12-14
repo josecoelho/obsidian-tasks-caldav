@@ -14,6 +14,7 @@ export interface DiffOptions {
   decisions?:ConflictDecisions;
   /** A directional sync must not merge data from its disabled side. */
   merge?:boolean;
+  direction?:'bidirectional'|'push'|'pull';
 }
 function makeConflict(uid:string,obs:CommonTask,cal:CommonTask,base:CommonTask,reason:string,choices:ConflictChoice[]):Conflict{
   return {uid,obsidianVersion:obs,caldavVersion:cal,baselineVersion:base,unresolved:true,reason,choices,
@@ -251,12 +252,26 @@ export function diff(
       toObsidian.push({ type: 'create', task: cal });
 
     } else if (obs && !cal && base) {
-      // Deleted on CalDAV side
-      toObsidian.push({ type: 'delete', task: obs });
+      if(!sameLogical(obs,base,obs.abyssProjectImport===true)&&options.direction!=='pull'){
+        const pending=makeConflict(uid,obs,base,base,'Calendar deleted a task that was edited in Obsidian',['obsidian-wins','caldav-wins']);
+        pending.missingSide='calendar';
+        const preference=chosen(pending,options)??strategy;
+        if(preference==='manual'){conflicts.push(pending);continue;}
+        if(preference==='obsidian-wins')toCalDAV.push({type:'create',task:obs});
+        else toObsidian.push({type:'delete',task:obs});
+        conflicts.push({...pending,unresolved:false,decisionKey:undefined,choices:undefined});
+      }else toObsidian.push({type:'delete',task:obs});
 
     } else if (!obs && cal && base) {
-      // Deleted on Obsidian side
-      toCalDAV.push({ type: 'delete', task: cal });
+      if(!sameLogical(cal,base,base.abyssProjectImport===true)&&options.direction!=='push'){
+        const pending=makeConflict(uid,base,cal,base,'Obsidian deleted a task that was edited in the calendar',['obsidian-wins','caldav-wins']);
+        pending.missingSide='obsidian';
+        const preference=chosen(pending,options)??strategy;
+        if(preference==='manual'){conflicts.push(pending);continue;}
+        if(preference==='caldav-wins')toObsidian.push({type:'create',task:cal});
+        else toCalDAV.push({type:'delete',task:cal});
+        conflicts.push({...pending,unresolved:false,decisionKey:undefined,choices:undefined});
+      }else toCalDAV.push({type:'delete',task:cal});
 
     } else if (obs && cal && !base) {
       // Both sides have it but no baseline — treat as new from both sides
@@ -274,7 +289,7 @@ export function diff(
   }
 
   const changes={toObsidian,toCalDAV,conflicts};
-  if(options.merge!==false)coalesceProjectUpdates(changes,obsidian,baseline);
+  if(options.direction!=='push')coalesceProjectUpdates(changes,obsidian,baseline);
   return changes;
 }
 

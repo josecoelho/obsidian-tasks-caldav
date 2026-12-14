@@ -110,6 +110,7 @@ export interface Conflict {
   caldavVersion: CommonTask;
   baselineVersion: CommonTask;
   unresolved?:boolean;
+  missingSide?:'obsidian'|'calendar';
   reason?:string;
   choices?:ConflictChoice[];
   /** In-memory exact snapshot token; never write to sync storage or diagnostics. */

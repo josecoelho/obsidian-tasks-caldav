@@ -299,13 +299,14 @@ export class AbyssTaskSource {
       let project=await resolveProject();let current=await resolveTask();
       // Validate every field before moving a root or editing the project.
       const schema=unwrap(await projects.schema());
-      let patch=planProjectPatch(project,schema,before,after);
+      const sameProject=projectIdentity(before)===ref;
+      let patch=sameProject?planProjectPatch(project,schema,before,after):{};
       if(current.source.path!==path){
         if(current.parentTarget)throw new Error('Cannot independently move a nested task into another project');
         check(await projects.moveTask({target:project.target,expectedRevision:project.revision,taskTarget:current.target,expectedTaskRevision:current.revision,...request()}));
         current=await resolveTask();
         if(current.source.path!==path)throw new Error('Project move readback differs');
-        project=await resolveProject();patch=planProjectPatch(project,schema,before,after);
+        project=await resolveProject();patch=sameProject?planProjectPatch(project,schema,before,after):{};
       }
       if(Object.keys(patch).length){
         check(await projects.update({target:project.target,expectedRevision:project.revision,...patch,...request()}));

@@ -11,7 +11,7 @@ import { runMigrations } from './migrationRunner';
  * migrationRunner.test.ts; this file cares only about the settings shape.
  */
 
-const NEW_DEFAULTS = { taskSource: 'auto', notesCleaning: 'markdown', obsidianLinkFormat: 'raw', obsidianLinkScheme:'native', obsidianLinkPlacement:'both', includeLinkedContext:false, commentPlacement:'both' } as const;
+const NEW_DEFAULTS = { taskSource: 'auto', notesCleaning: 'markdown', obsidianLinkFormat: 'raw', obsidianLinkScheme:'native', obsidianLinkPlacement:'both', includeLinkedContext:false, commentPlacement:'both', commentConflictPolicy:'manual' } as const;
 
 const ALL_MIGRATIONS = [
   '001-mapping-json-to-id-mapping',
