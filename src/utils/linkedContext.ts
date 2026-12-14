@@ -1,12 +1,12 @@
-import { transformOutsideCode } from './outboundText';
+import { stripHiddenComments, transformOutsideCode } from './outboundText';
 
 const start='[Referenced Obsidian context — read-only]';
 const end='[End referenced Obsidian context]';
 
 export function embeddedTargets(text:string):string[] {
   const values:string[]=[];
-  transformOutsideCode(text,part=>{
-    const visible=part.replace(/%%[\s\S]*?%%/g,'');
+  transformOutsideCode(stripHiddenComments(text),part=>{
+    const visible=part;
     for(const match of visible.matchAll(/!\[\[([^\]\n]+)\]\]/g)){
       const target=match[1].split('|')[0].trim();
       if(target&&!values.includes(target))values.push(target);
