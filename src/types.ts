@@ -39,6 +39,7 @@ export interface CalDAVSettings {
   newTasksDestination: string;
   newTasksSection?: string;
   requireManualConflictResolution: boolean;
+  commentConflictPolicy?: 'manual'|'description-wins'|'comment-wins';
   autoResolveObsidianWins: boolean;
   syncCompletedTasks: boolean;
   deleteBehavior: 'ask' | 'deleteCalDAV' | 'deleteObsidian' | 'keepBoth';
@@ -71,6 +72,7 @@ export const DEFAULT_CALDAV_SETTINGS: CalDAVSettings = {
   newTasksDestination: 'Inbox.md',
   newTasksSection: undefined,
   requireManualConflictResolution: true,
+  commentConflictPolicy: 'manual',
   autoResolveObsidianWins: false,
   syncCompletedTasks: false,
   deleteBehavior: 'ask',

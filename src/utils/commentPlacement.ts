@@ -1,15 +1,61 @@
 import { projectionSignature, type AbyssWireProperty } from '../tasks/abyssProjection';
 import type { CommonTask } from '../sync/types';
 import { appendLinkedContext, splitLinkedContext } from './linkedContext';
-import { cleanNotes, type NotesCleaning, type WikiLinkResolver } from './outboundText';
+import { cleanNotes, stripHiddenComments, type NotesCleaning, type WikiLinkResolver } from './outboundText';
+import { mergeComments } from '../sync/mergeComments';
+
+export type CommentConflictPolicy='manual'|'description-wins'|'comment-wins';
+export function normalizeCommentConflictPolicy(value:unknown):CommentConflictPolicy{
+  return value==='description-wins'||value==='comment-wins'?value:'manual';
+}
+export class CommentCopyConflict extends Error {
+  constructor(public readonly descriptionEntries:AbyssWireProperty[],public readonly fieldEntries:AbyssWireProperty[]){
+    super('Comment field and description comments were edited differently; review both copies');
+  }
+}
 
 export function cleanComment(p:AbyssWireProperty,mode?:NotesCleaning,resolve?:WikiLinkResolver):AbyssWireProperty|undefined{
   const value=cleanNotes(p.value,mode,resolve);
   return value.trim()?{...p,value}:undefined;
 }
 
-/** Preserve unchanged authored comments and hidden-only local comments.
- * A remote change to sanitized source cannot safely recover hidden material. */
+/** Apply a single visible replacement to the authored string only when a
+ * unique candidate reprojects exactly to the requested result. Hidden content
+ * and Markdown outside the changed span remain byte-for-byte unchanged. */
+function reverseCommentEdit(raw:string,old:string,next:string,mode?:NotesCleaning,resolve?:WikiLinkResolver):string|undefined{
+  if(old===next)return raw;
+  if(raw===old)return next;
+  let start=0,end=0;
+  while(start<old.length&&start<next.length&&old[start]===next[start])start++;
+  while(end<old.length-start&&end<next.length-start&&old[old.length-1-end]===next[next.length-1-end])end++;
+  const removed=old.slice(start,old.length-end),added=next.slice(start,next.length-end);
+  const candidates=new Set<string>();
+  const check=(i:number)=>{
+    const candidate=raw.slice(0,i)+added+raw.slice(i+removed.length);
+    // Compare the actual private payload, not just its visible projection.
+    if(stripHiddenComments(raw)!==raw && stripHiddenComments(candidate)===candidate)return;
+    const beforePrivate=raw.match(/%%[\s\S]*?%%/g)??[];
+    const afterPrivate=candidate.match(/%%[\s\S]*?%%/g)??[];
+    if(JSON.stringify(beforePrivate)!==JSON.stringify(afterPrivate))return;
+    if(cleanNotes(candidate,mode,resolve)===next)candidates.add(candidate);
+  };
+  if(removed){
+    let i=raw.indexOf(removed),count=0;
+    while(i>=0){if(++count>64)return undefined;check(i);i=raw.indexOf(removed,i+1);}
+  }else{
+    // Do not guess which side of an invisible marker an insertion belongs to.
+    if(raw.length>4096)return undefined;
+    let count=0;
+    for(let i=0;i<=raw.length;i++){
+      if(start>0&&raw[i-1]!==old[start-1]&&start<old.length&&raw[i]!==old[start])continue;
+      if(++count>64)return undefined;check(i);
+    }
+  }
+  return candidates.size===1?[...candidates][0]:undefined;
+}
+
+/** Preserve unchanged authored comments, hidden-only local comments, and
+ * safely reversible remote edits. Reject ambiguous source transformations. */
 export function restoreAuthoredComments(raw:readonly AbyssWireProperty[],incoming:readonly AbyssWireProperty[],mode?:NotesCleaning,resolve?:WikiLinkResolver):AbyssWireProperty[]{
   const pairs=commentsOnly(raw).map(original=>({original,projected:cleanComment(original,mode,resolve),used:false}));
   const result=incoming.map(p=>{
@@ -19,8 +65,19 @@ export function restoreAuthoredComments(raw:readonly AbyssWireProperty[],incomin
     match.used=true;return match.original;
   });
   for(const p of pairs){
-    if(!p.projected)result.push(p.original);
-    else if(!p.used&&p.original.value!==p.projected.value)throw new Error('Remote edit would overwrite local Markdown or hidden comment text; edit that comment in Obsidian');
+    if(!p.projected){result.push(p.original);continue;}
+    if(p.used||p.original.value===p.projected.value)continue;
+    const unmatched=incoming.map((entry,i)=>({entry,i})).filter(({entry,i})=>entry.name==='comment'&&result[i]===entry&&entry.timestamp===p.projected?.timestamp);
+    const competing=pairs.filter(q=>!q.used&&q.projected?.timestamp===p.projected?.timestamp);
+    if(unmatched.length===1&&competing.length===1){
+      const {entry,i}=unmatched[0];
+      const restored=reverseCommentEdit(p.original.value,p.projected.value,entry.value,mode,resolve);
+      if(restored!==undefined){result[i]={...entry,value:restored};p.used=true;continue;}
+    }
+    // A pure deletion of formatting-only content is intentional; a comment
+    // containing private text may not be silently deleted by a lossy client.
+    if(unmatched.length===0&&stripHiddenComments(p.original.value)===p.original.value)continue;
+    throw new Error('Remote edit would overwrite local Markdown or hidden comment text; edit that comment in Obsidian');
   }
   return result;
 }
@@ -125,7 +182,7 @@ export function expectedCommentSnapshot(task:CommonTask):CommentSnapshot|undefin
 /** Three-way physical projection reconciliation. Prior visible copy and
  * COMMENT observations are separate, so an accepted edit is never undone
  * by an older copy during the subsequent sync. Ambiguity is a hard stop. */
-export function reconcileCalendarComments(remote:CommonTask,base?:CommonTask):CommonTask{
+export function reconcileCalendarComments(remote:CommonTask,base?:CommonTask,policy:CommentConflictPolicy='manual'):CommonTask{
   const observed=remote.commentReadback;
   if(!observed||!base?.commentPlacement)return remote;
   const previous=base.commentSnapshot??expectedCommentSnapshot(base)!;
@@ -168,7 +225,11 @@ export function reconcileCalendarComments(remote:CommonTask,base?:CommonTask):Co
   else if(copyChanged&&fieldChanged){
     if(!fields.length)logical=entries;
     else if(equal(fields,entries))logical=entries;
-    else throw new Error('Comment field and description comments were edited differently; reconcile in Obsidian before syncing');
+    else {
+      const result=mergeComments(commentsOnly(base.abyssProjection),entries,fields,policy==='comment-wins'?'right':policy==='description-wins'?'left':'manual');
+      if(result.conflict&&policy==='manual')throw new CommentCopyConflict(entries,fields);
+      logical=result.entries;
+    }
   }else if(copyChanged)logical=entries;
   else if(fieldChanged&&fields.length)logical=fields;
   else if(!fieldChanged&&!copyChanged){/* retain the last agreed logical values */}

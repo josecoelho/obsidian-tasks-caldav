@@ -1,5 +1,5 @@
 import { CalDAVSettings, CalendarMapping, DEFAULT_CALDAV_SETTINGS } from '../types';
-import { normalizeCommentPlacement } from './commentPlacement';
+import { normalizeCommentPlacement, normalizeCommentConflictPolicy } from './commentPlacement';
 
 /** The two reads settings loading needs from the host plugin. */
 export interface SettingsIO {
@@ -33,6 +33,7 @@ export function resolveSettings(loaded: unknown): CalDAVSettings {
   const settings = { ...DEFAULT_CALDAV_SETTINGS, ...data } as CalDAVSettings;
   if (!['auto', 'tasks', 'abyss'].includes(settings.taskSource ?? '')) settings.taskSource = 'auto';
   settings.commentPlacement = normalizeCommentPlacement(settings.commentPlacement);
+  settings.commentConflictPolicy = normalizeCommentConflictPolicy(settings.commentConflictPolicy);
   if (settings.includeLinkedContext !== true) settings.includeLinkedContext = false;
   if(settings.includeAbyssProjectFields!==true) delete settings.includeAbyssProjectFields;
   if (!['markdown', 'plain', 'none'].includes(settings.notesCleaning ?? '')) settings.notesCleaning = 'markdown';

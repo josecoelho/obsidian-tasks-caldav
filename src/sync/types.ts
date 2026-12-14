@@ -101,11 +101,20 @@ export interface Changeset {
   conflicts: Conflict[];
 }
 
+export type ConflictChoice='caldav-wins'|'obsidian-wins'|'description-wins'|'comment-wins';
+export interface ConflictDecision {key:string;choice:ConflictChoice}
+export type ConflictDecisions=Readonly<Record<string,ConflictDecision>>;
 export interface Conflict {
   uid: string;
   obsidianVersion: CommonTask;
   caldavVersion: CommonTask;
   baselineVersion: CommonTask;
+  unresolved?:boolean;
+  reason?:string;
+  choices?:ConflictChoice[];
+  /** In-memory exact snapshot token; never write to sync storage or diagnostics. */
+  decisionKey?:string;
+  commentCopies?:{description:AbyssWireProperty[];field:AbyssWireProperty[]};
 }
 
-export type ConflictStrategy = 'caldav-wins' | 'obsidian-wins';
+export type ConflictStrategy = 'caldav-wins' | 'obsidian-wins' | 'manual';

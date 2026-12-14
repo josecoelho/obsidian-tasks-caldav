@@ -1,14 +1,15 @@
 import { App, Modal, Notice } from 'obsidian';
 import { SyncResult } from '../sync/syncEngine';
-import { CommonTask, Conflict, SyncChange } from '../sync/types';
+import { CommonTask, Conflict, SyncChange, ConflictDecision, ConflictChoice, ConflictDecisions } from '../sync/types';
 import { taskFields, compactTaskFields, tableTaskFields, taskFieldValue, changedTaskFields, redactedTask } from './taskFields';
 
 export class SyncResultModal extends Modal {
   private results: SyncResult[];
   private isDryRun: boolean;
-  private onApply?: () => Promise<SyncResult[]>;
+  private onApply?: (decisions:Readonly<Record<string,ConflictDecisions>>) => Promise<SyncResult[]>;
+  private decisions:Record<string,Record<string,ConflictDecision>>=Object.create(null);
 
-  constructor(app: App, results: SyncResult[], isDryRun: boolean, onApply?: () => Promise<SyncResult[]>) {
+  constructor(app: App, results: SyncResult[], isDryRun: boolean, onApply?: (decisions:Readonly<Record<string,ConflictDecisions>>) => Promise<SyncResult[]>) {
     super(app);
     this.results = results;
     this.isDryRun = isDryRun;
@@ -88,7 +89,7 @@ export class SyncResultModal extends Modal {
 
     if (details.conflictDetails.length > 0) {
       this.renderSection(section, `Conflicts (${details.conflictDetails.length})`, (el) => {
-        this.renderConflicts(el, details.conflictDetails);
+        this.renderConflicts(el, details.conflictDetails,result.calendarKey);
       }, false);
     }
 
@@ -226,11 +227,32 @@ export class SyncResultModal extends Modal {
     }
   }
 
-  private renderConflicts(container: HTMLElement, conflicts: Conflict[]): void {
+  private renderConflicts(container: HTMLElement, conflicts: Conflict[],calendarKey?:string): void {
     for (const conflict of conflicts) {
       const conflictEl = container.createDiv({ cls: 'sync-conflict' });
 
       conflictEl.createEl('h5', { text: `Task: ${conflict.uid}` });
+      if(conflict.unresolved){
+        conflictEl.createEl('p',{text:conflict.reason??'Review required; this task was not changed.'});
+        if(conflict.commentCopies){
+          for(const [name,entries] of [['Description',conflict.commentCopies.description],['Comment field',conflict.commentCopies.field]] as const){
+            conflictEl.createEl('h6',{text:name});
+            conflictEl.createEl('pre',{text:entries.map(p=>(p.timestamp?p.timestamp+': ':'')+p.value).join('\n')});
+          }
+        }
+        if(calendarKey&&conflict.decisionKey&&conflict.choices?.length){
+          const select=conflictEl.createEl('select');
+          select.setAttribute('aria-label','Resolve conflict for '+conflict.obsidianVersion.title);
+          select.createEl('option',{text:'Leave unresolved',value:''});
+          const labels:Record<ConflictChoice,string>={'obsidian-wins':'Use Obsidian version','caldav-wins':'Use calendar version','description-wins':'Use description comments','comment-wins':'Use comment field'};
+          for(const choice of conflict.choices)select.createEl('option',{text:labels[choice],value:choice});
+          select.addEventListener('change',()=>{
+            const decisions=this.decisions[calendarKey]??(this.decisions[calendarKey]=Object.create(null));
+            if(!select.value)delete decisions[conflict.uid];
+            else decisions[conflict.uid]={key:conflict.decisionKey!,choice:select.value as ConflictChoice};
+          });
+        }
+      }
 
       const grid = conflictEl.createDiv({ cls: 'sync-conflict-grid' });
 
@@ -259,18 +281,18 @@ export class SyncResultModal extends Modal {
   private renderActions(container: HTMLElement): void {
     const actions = container.createDiv({ cls: 'sync-actions' });
 
-    if (this.isDryRun && this.onApply) {
+    if (this.onApply && (this.isDryRun||this.results.some(r=>r.details.conflictDetails.some(c=>c.unresolved)))) {
       const applyBtn = actions.createEl('button', {
-        text: 'Apply changes',
+        text: this.isDryRun?'Apply changes':'Apply selected resolutions',
         cls: 'mod-cta',
       });
       applyBtn.addEventListener('click', () => {
         applyBtn.disabled = true;
         applyBtn.textContent = 'Applying...';
-        this.onApply!()
+        this.onApply!(this.decisions)
           .then((results) => {
             this.close();
-            new SyncResultModal(this.app, results, false).open();
+            new SyncResultModal(this.app, results, false,this.onApply).open();
           })
           .catch(() => {
             applyBtn.textContent = 'Apply changes';

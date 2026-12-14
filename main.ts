@@ -9,6 +9,7 @@ import { extractTaskId, isValidTaskId } from './src/utils/taskIdGenerator';
 import { SyncEngine, SyncResult } from './src/sync/syncEngine';
 import { SyncGate } from './src/sync/syncGate';
 import { SyncProgress } from './src/sync/progress';
+import type { ConflictDecisions } from './src/sync/types';
 import { dumpCalDAVRequests } from './src/caldav/requestDumper';
 import { SyncResultModal } from './src/ui/syncResultModal';
 import { BrowseCalendarsModal } from './src/ui/browseCalendarsModal';
@@ -72,7 +73,7 @@ export default class CalDAVSyncPlugin extends Plugin {
 				}
 				const results = await this.syncAllEngines(false);
 				if (results === null) return;
-				new SyncResultModal(this.app, results, false).open();
+				new SyncResultModal(this.app, results, false, async decisions=>await this.syncAllEngines(false,decisions)??[]).open();
 			}
 		});
 
@@ -86,7 +87,7 @@ export default class CalDAVSyncPlugin extends Plugin {
 				}
 				const results = await this.syncAllEngines(true);
 				if (results === null) return;
-				new SyncResultModal(this.app, results, true, async () => await this.syncAllEngines(false) ?? []).open();
+				new SyncResultModal(this.app, results, true, async decisions => await this.syncAllEngines(false,decisions) ?? []).open();
 			}
 		});
 
@@ -295,7 +296,7 @@ export default class CalDAVSyncPlugin extends Plugin {
 		});
 	}
 
-	private async syncAllEngines(dryRun: boolean): Promise<SyncResult[] | null> {
+	private async syncAllEngines(dryRun: boolean, decisions?:Readonly<Record<string,ConflictDecisions>>): Promise<SyncResult[] | null> {
 		if (!this.syncsOnThisDevice()) {
 			new Notice('Syncing is off on this device — turn on sync from this device in the plugin settings.');
 			return null;
@@ -304,7 +305,7 @@ export default class CalDAVSyncPlugin extends Plugin {
 			const out: SyncResult[] = [];
 			for (const engine of this.syncEngines) {
 				this.syncProgress();
-				out.push(await engine.sync({ dryRun, onProgress: (p) => this.syncProgress(p) }));
+				out.push(await engine.sync({ dryRun, decisions:decisions?.[engine.getCalendarKey()], onProgress: (p) => this.syncProgress(p) }));
 			}
 			return out;
 		});
@@ -519,22 +520,29 @@ class CalDAVSettingTab extends PluginSettingTab {
 			.setHeading();
 
 		new Setting(containerEl)
-			.setName('Require manual conflict resolution')
-			.setDesc('When conflicts occur, require manual review before syncing')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.requireManualConflictResolution)
-				.onChange(async (value) => {
-					this.plugin.settings.requireManualConflictResolution = value;
+			.setName('Conflicting task edits')
+			.setDesc('Independent changes merge first. Choose what to do when both sides change the same field.')
+			.addDropdown(dropdown=>dropdown
+				.addOption('manual','Review manually')
+				.addOption('obsidian','Prefer Obsidian')
+				.addOption('calendar','Prefer calendar')
+				.setValue(this.plugin.settings.requireManualConflictResolution?'manual':this.plugin.settings.autoResolveObsidianWins?'obsidian':'calendar')
+				.onChange(async value=>{
+					this.plugin.settings.requireManualConflictResolution=value==='manual';
+					this.plugin.settings.autoResolveObsidianWins=value==='obsidian';
 					await this.plugin.saveSettings();
 				}));
 
 		new Setting(containerEl)
-			.setName('Auto-resolve with Obsidian version')
-			.setDesc('When conflicts occur, automatically choose Obsidian version')
-			.addToggle(toggle => toggle
-				.setValue(this.plugin.settings.autoResolveObsidianWins)
-				.onChange(async (value) => {
-					this.plugin.settings.autoResolveObsidianWins = value;
+			.setName('Conflicting comment copies')
+			.setDesc('When both comment locations have different edits that cannot merge, choose a preferred location or review manually.')
+			.addDropdown(dropdown=>dropdown
+				.addOption('manual','Review manually')
+				.addOption('description-wins','Prefer description')
+				.addOption('comment-wins','Prefer comment field')
+				.setValue(this.plugin.settings.commentConflictPolicy??'manual')
+				.onChange(async value=>{
+					this.plugin.settings.commentConflictPolicy=value==='description-wins'||value==='comment-wins'?value:'manual';
 					await this.plugin.saveSettings();
 				}));
 	}

@@ -677,7 +677,7 @@ describe('SyncEngine', () => {
         caldavUidToTaskId: { 'caldav-abc': '20250101-abc' },
       });
 
-      const engine = new SyncEngine(new App(), makeCalendarMapping(), makeSettings({ autoResolveObsidianWins: true }));
+      const engine = new SyncEngine(new App(), makeCalendarMapping(), makeSettings({ autoResolveObsidianWins: true, requireManualConflictResolution:false }));
       await engine.initialize();
       const result = await engine.sync({ dryRun: true });
 
@@ -718,7 +718,7 @@ describe('SyncEngine', () => {
         caldavUidToTaskId: { 'caldav-abc': '20250101-abc' },
       });
 
-      const engine = new SyncEngine(new App(), makeCalendarMapping(), makeSettings({ autoResolveObsidianWins: false }));
+      const engine = new SyncEngine(new App(), makeCalendarMapping(), makeSettings({ autoResolveObsidianWins: false, requireManualConflictResolution:false }));
       await engine.initialize();
       const result = await engine.sync({ dryRun: true });
 
@@ -1918,7 +1918,7 @@ describe('SyncEngine', () => {
       const engine = new SyncEngine(
         new App(),
         makeCalendarMapping({ syncDirection: 'pull' }),
-        makeSettings({ autoResolveObsidianWins: true }),
+        makeSettings({ autoResolveObsidianWins: true, requireManualConflictResolution:false }),
       );
       await engine.initialize();
       const result = await engine.sync({ dryRun: true });

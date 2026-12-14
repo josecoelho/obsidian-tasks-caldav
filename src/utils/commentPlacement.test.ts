@@ -123,3 +123,26 @@ describe('comment placement',()=>{
     expect(()=>restoreAuthoredComments([hidden],[{...projected,value:'Changed'}],'markdown')).toThrow('Remote edit');
   });
 });
+
+describe('safe comment edits and mirror reconciliation',()=>{
+  it('reverses an unambiguous visible edit without losing hidden content or emphasis',()=>{
+    const authored={...comments[0],value:'%%private%% ==highlight== **bold**'};
+    const remote={...authored,value:' highlight **strong**'};
+    expect(restoreAuthoredComments([authored],[remote],'markdown')).toEqual([{...authored,value:'%%private%% ==highlight== **strong**'}]);
+  });
+  it('merges independent changes to the two calendar copies',()=>{
+    const local={...base,commentPlacement:'both' as const};
+    const original=read(mapper.taskToVTODO(local,'a')),raw=original.commentReadback!;
+    const changed={...original,commentReadback:{...raw,rawBody:raw.rawBody+'\n- Added in description',fieldEntries:[...comments,{...comments[1],value:'Added in COMMENT'}]}};
+    const result=reconcileCalendarComments(changed,local);
+    expect(result.abyssProjection?.map(p=>p.value)).toEqual([...comments.map(p=>p.value),'Added in description','Added in COMMENT']);
+  });
+  it('reports competing mirror replacements and applies a configured fallback',()=>{
+    const local={...base,commentPlacement:'both' as const};
+    const original=read(mapper.taskToVTODO(local,'a')),raw=original.commentReadback!;
+    const changed={...original,commentReadback:{...raw,rawBody:raw.rawBody.replace('Undated comment','Copy edit'),fieldEntries:[comments[0],{...comments[1],value:'Field edit'}]}};
+    expect(diff([local],[changed],[local],'manual').conflicts[0]).toMatchObject({unresolved:true,choices:['description-wins','comment-wins']});
+    expect(reconcileCalendarComments(changed,local,'description-wins').abyssProjection?.[1].value).toBe('Copy edit');
+    expect(reconcileCalendarComments(changed,local,'comment-wins').abyssProjection?.[1].value).toBe('Field edit');
+  });
+});

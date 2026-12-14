@@ -1,11 +1,71 @@
 import { comparableTask, restoreNativeFields } from './wireProjection';
-import { commentPlacementDiffers, reconcileCalendarComments } from '../utils/commentPlacement';
+import { commentPlacementDiffers, reconcileCalendarComments, CommentCopyConflict, commentsOnly, type CommentConflictPolicy } from '../utils/commentPlacement';
 import { reminderSignature } from '../utils/reminders';
-import { CommonTask, Changeset, SyncChange, Conflict, ConflictStrategy } from './types';
+import { CommonTask, Changeset, SyncChange, Conflict, ConflictStrategy, ConflictDecisions, ConflictChoice } from './types';
 import { projectionSignature, interoperableProjection } from '../tasks/abyssProjection';
 import { projectSignature } from '../tasks/abyssProjects';
 import { syncProjectionSignature } from '../tasks/abyssInbound';
 import { dependencySetsEqual } from './dependencies';
+import { mergeComments } from './mergeComments';
+
+export interface DiffOptions {
+  commentPolicy?:CommentConflictPolicy;
+  decisions?:ConflictDecisions;
+  /** A directional sync must not merge data from its disabled side. */
+  merge?:boolean;
+}
+function makeConflict(uid:string,obs:CommonTask,cal:CommonTask,base:CommonTask,reason:string,choices:ConflictChoice[]):Conflict{
+  return {uid,obsidianVersion:obs,caldavVersion:cal,baselineVersion:base,unresolved:true,reason,choices,
+    decisionKey:JSON.stringify([reason,obs,cal,base])};
+}
+function chosen(conflict:Conflict,options:DiffOptions):ConflictChoice|undefined{
+  const decision=options.decisions?.[conflict.uid];
+  return decision?.key===conflict.decisionKey&&conflict.choices?.includes(decision.choice)?decision.choice:undefined;
+}
+function sameLogical(a:CommonTask,b:CommonTask,projectManaged:boolean):boolean{
+  return tasksEqual(a,b)&&syncProjectionSignature(a.abyssProjection)===syncProjectionSignature(b.abyssProjection)&&(!projectManaged||projectSignature(a.abyssProjection)===projectSignature(b.abyssProjection));
+}
+/** Merge independent editable field groups. Keep recurrence/completion and
+ * hierarchy transitions out of a two-sided write: those have native effects. */
+function mergeTaskVersions(obs:CommonTask,cal:CommonTask,base:CommonTask,preference:ConflictStrategy,projectManaged:boolean):{task:CommonTask;conflict:boolean}|undefined{
+  if(resolveChangeType(obs,base)==='complete'||resolveChangeType(cal,base)==='complete')return undefined;
+  const groups:(keyof CommonTask)[][]=[
+    ['title'],['body'],['priority'],['tags'],['reminders'],
+    ['dueDate','scheduledDate','abyssStartDate','timeOfDay','durationMinutes','createdDate'],
+    ['status','completedDate','recurrenceRule','recurrenceWhenDone'],
+    ['parentUid','dependencyUids']
+  ];
+  const normalized=(task:CommonTask,group:(keyof CommonTask)[])=>{
+    const v=comparableTask(task);
+    return JSON.stringify(group.map(k=>k==='reminders'?reminderSignature(v.reminders):k==='dependencyUids'?[...(v.dependencyUids??[])].sort():v[k]??null));
+  };
+  let task={...obs},conflict=false;
+  for(const group of groups){
+    const a=normalized(obs,group),b=normalized(cal,group),c=normalized(base,group);
+    if(a===b||b===c)continue;
+    if(group[0]==='tags'&&a!==c){
+      const initial=new Set(base.tags),left=new Set(obs.tags),right=new Set(cal.tags);
+      task.tags=[...new Set([...obs.tags,...cal.tags])].filter(t=>initial.has(t)?left.has(t)&&right.has(t):left.has(t)||right.has(t));
+      continue;
+    }
+    if(a!==c){conflict=true;if(preference!=='caldav-wins')continue;}
+    task={...task,...Object.fromEntries(group.map(k=>[k,cal[k]]))};
+  }
+  if(obs.abyssProjection!==undefined&&cal.abyssProjection!==undefined&&base.abyssProjection!==undefined){
+    const comments=mergeComments(commentsOnly(base.abyssProjection),commentsOnly(obs.abyssProjection),commentsOnly(cal.abyssProjection),preference==='caldav-wins'?'right':preference==='obsidian-wins'?'left':'manual');
+    conflict||=comments.conflict;
+    const other=(t:CommonTask)=>(t.abyssProjection??[]).filter(p=>p.name!=='comment');
+    const sign=(t:CommonTask)=>projectManaged?projectionSignature(other(t)):syncProjectionSignature(other(t));
+    const a=sign(obs),b=sign(cal),c=sign(base);
+    let properties=other(obs);
+    if(a!==b&&b!==c){
+      if(a!==c)conflict=true;
+      if(a===c||preference==='caldav-wins')properties=other(cal);
+    }
+    task.abyssProjection=[...properties,...comments.entries];
+  }else if(syncProjectionSignature(obs.abyssProjection)!==syncProjectionSignature(cal.abyssProjection))return undefined;
+  return {task,conflict};
+}
 import { detectRecurrenceCompletion } from '../caldav/recurrenceDetector';
 import { linkProjectionDiffers } from '../utils/obsidianDescriptionLink';
 
@@ -79,6 +139,7 @@ export function diff(
   caldav: CommonTask[],
   baseline: CommonTask[],
   strategy: ConflictStrategy,
+  options:DiffOptions={},
 ): Changeset {
   const obsidianByUid = new Map(obsidian.map(t => [t.uid, t]));
   const caldavByUid = new Map(caldav.map(t => [caldavKey(t), t]));
@@ -105,7 +166,18 @@ export function diff(
     const obs = obsidianByUid.get(uid);
     const rawBase = baselineByUid.get(uid);
     const rawCal = caldavByUid.get(uid);
-    const actualCal = rawCal && obs?.commentPlacement!==undefined ? reconcileCalendarComments(rawCal,rawBase) : rawCal;
+    let actualCal=rawCal;
+    if(rawCal&&obs?.commentPlacement!==undefined){
+      try{actualCal=reconcileCalendarComments(rawCal,rawBase,options.commentPolicy);}
+      catch(error){
+        if(!rawBase)throw error;
+        const conflict=makeConflict(uid,obs,rawCal,rawBase,error instanceof Error?error.message:'Cannot reconcile comment copies',error instanceof CommentCopyConflict?['description-wins','comment-wins']:[]);
+        if(error instanceof CommentCopyConflict)conflict.commentCopies={description:error.descriptionEntries,field:error.fieldEntries};
+        const choice=chosen(conflict,options);
+        if(choice==='description-wins'||choice==='comment-wins')actualCal=reconcileCalendarComments(rawCal,rawBase,choice);
+        else{conflicts.push(conflict);continue;}
+      }
+    }
     const base = rawBase?.abyssProjection===undefined?rawBase:{...rawBase,abyssProjection:interoperableProjection(rawBase.abyssProjection)};
     // An empty wire RRULE is intentional for the current when-done occurrence.
     // Recover the logical rule only from the known paired task, never an orphan.
@@ -137,18 +209,30 @@ export function diff(
           if(projectionChanged)toCalDAV.push({type:'update',task:obs,previousVersion:base});
           continue;
         }
-        // Conflict: both sides modified
-        if (strategy === 'obsidian-wins') {
-          toCalDAV.push({ type: resolveChangeType(obs, base), task: obs, previousVersion: base });
-        } else {
-          toObsidian.push({ type: resolveChangeType(cal, base), task: cal, previousVersion: base });
+        const pending=makeConflict(uid,obs,cal,base,'Both sides changed the same task',['obsidian-wins','caldav-wins']);
+        const decision=chosen(pending,options);
+        const preference=decision==='obsidian-wins'||decision==='caldav-wins'?decision:strategy;
+        const merged=options.merge===false?undefined:mergeTaskVersions(obs,cal,base,preference,projectManaged);
+        if(merged&&!merged.conflict){
+          if(!sameLogical(merged.task,obs,projectManaged))
+            toObsidian.push({type:'update',task:{...merged.task,commentReadback:cal.commentReadback},previousVersion:base});
+          if(!sameLogical(merged.task,cal,projectManaged)||linkChanged||contextChanged||(cal.commentReadback!==undefined&&merged.task.commentPlacement!==undefined&&commentPlacementDiffers(merged.task.abyssProjection,merged.task.commentPlacement,cal.commentReadback)))
+            toCalDAV.push({type:'update',task:merged.task,previousVersion:base});
+          continue;
         }
-        conflicts.push({
-          uid,
-          obsidianVersion: obs,
-          caldavVersion: cal,
-          baselineVersion: base,
-        });
+        if(preference==='manual'){conflicts.push(pending);continue;}
+        // Preserve independent changes even when one field needed a winner.
+        if(merged){
+          if(!sameLogical(merged.task,obs,projectManaged))
+            toObsidian.push({type:'update',task:{...merged.task,commentReadback:cal.commentReadback},previousVersion:base});
+          if(!sameLogical(merged.task,cal,projectManaged)||linkChanged||contextChanged)
+            toCalDAV.push({type:'update',task:merged.task,previousVersion:base});
+        }else if(preference==='obsidian-wins'){
+          toCalDAV.push({type:resolveChangeType(obs,base),task:obs,previousVersion:base});
+        }else{
+          toObsidian.push({type:resolveChangeType(cal,base),task:cal,previousVersion:base});
+        }
+        conflicts.push({...pending,unresolved:false,decisionKey:undefined,choices:undefined});
       } else if (obsChanged) {
         toCalDAV.push({ type: resolveChangeType(obs, base), task: obs, previousVersion: base });
       } else if (calChanged) {
@@ -176,11 +260,12 @@ export function diff(
     } else if (obs && cal && !base) {
       // Both sides have it but no baseline — treat as new from both sides
       // This can happen on first sync. Use strategy to pick winner.
-      if (strategy === 'obsidian-wins') {
-        toCalDAV.push({ type: 'update', task: obs });
-      } else {
-        toObsidian.push({ type: 'update', task: cal });
-      }
+      if(sameLogical(obs,cal,obs.abyssProjectImport===true))continue;
+      const pending=makeConflict(uid,obs,cal,obs,'No shared baseline is available',['obsidian-wins','caldav-wins']);
+      const preference=chosen(pending,options)??strategy;
+      if(preference==='manual')conflicts.push(pending);
+      else if(preference==='obsidian-wins')toCalDAV.push({type:'update',task:obs});
+      else toObsidian.push({type:'update',task:cal});
 
     } else if (!obs && !cal && base) {
       // Deleted on both sides — no-op, just clean baseline

@@ -598,3 +598,30 @@ describe('diff', () => {
     });
   });
 });
+
+describe('merge-first and manual conflict review',()=>{
+  it('combines independent title, priority and tags without a conflict',()=>{
+    const base=makeCommonTask({tags:['old']});
+    const obs={...base,title:'Local',tags:['old','local']};
+    const cal={...base,priority:'high' as const,tags:['remote']};
+    const result=diff([obs],[cal],[base],'manual');
+    expect(result.conflicts).toEqual([]);
+    expect(result.toObsidian[0].task).toMatchObject({title:'Local',priority:'high',tags:['local','remote']});
+    expect(result.toCalDAV[0].task).toMatchObject({title:'Local',priority:'high',tags:['local','remote']});
+  });
+  it('holds a real collision and accepts only a matching snapshot decision',()=>{
+    const base=makeCommonTask(),obs={...base,title:'Local'},cal={...base,title:'Remote'};
+    const result=diff([obs],[cal],[base],'manual');
+    expect(result.toObsidian).toEqual([]);expect(result.toCalDAV).toEqual([]);
+    const c=result.conflicts[0];expect(c.unresolved).toBe(true);
+    const decisions={[c.uid]:{key:c.decisionKey!,choice:'caldav-wins' as const}};
+    expect(diff([obs],[cal],[base],'manual',{decisions}).toObsidian[0].task.title).toBe('Remote');
+    expect(diff([obs],[{...cal,title:'Changed again'}],[base],'manual',{decisions}).conflicts[0].unresolved).toBe(true);
+  });
+  it('uses the selected winner only for the colliding field',()=>{
+    const base=makeCommonTask(),obs={...base,title:'Local',priority:'high' as const},cal={...base,title:'Remote',body:'Remote note'};
+    const result=diff([obs],[cal],[base],'caldav-wins');
+    expect(result.toObsidian[0].task).toMatchObject({title:'Remote',body:'Remote note',priority:'high'});
+    expect(result.toCalDAV[0].task).toMatchObject({title:'Remote',body:'Remote note',priority:'high'});
+  });
+});
