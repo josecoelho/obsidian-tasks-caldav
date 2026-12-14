@@ -7,6 +7,7 @@ import { projectSignature } from '../tasks/abyssProjects';
 import { syncProjectionSignature } from '../tasks/abyssInbound';
 import { dependencySetsEqual } from './dependencies';
 import { mergeComments } from './mergeComments';
+import { coalesceProjectUpdates } from './projectMerge';
 
 export interface DiffOptions {
   commentPolicy?:CommentConflictPolicy;
@@ -272,7 +273,9 @@ export function diff(
     }
   }
 
-  return { toObsidian, toCalDAV, conflicts };
+  const changes={toObsidian,toCalDAV,conflicts};
+  if(options.merge!==false)coalesceProjectUpdates(changes,obsidian,baseline);
+  return changes;
 }
 
 function reconcileOrphans(

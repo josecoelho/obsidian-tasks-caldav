@@ -7,7 +7,7 @@ export class SyncResultModal extends Modal {
   private results: SyncResult[];
   private isDryRun: boolean;
   private onApply?: (decisions:Readonly<Record<string,ConflictDecisions>>) => Promise<SyncResult[]>;
-  private decisions:Record<string,Record<string,ConflictDecision>>=Object.create(null);
+  private decisions:Record<string,Record<string,ConflictDecision>>=Object.create(null) as Record<string,Record<string,ConflictDecision>>;
 
   constructor(app: App, results: SyncResult[], isDryRun: boolean, onApply?: (decisions:Readonly<Record<string,ConflictDecisions>>) => Promise<SyncResult[]>) {
     super(app);
@@ -247,7 +247,7 @@ export class SyncResultModal extends Modal {
           const labels:Record<ConflictChoice,string>={'obsidian-wins':'Use Obsidian version','caldav-wins':'Use calendar version','description-wins':'Use description comments','comment-wins':'Use comment field'};
           for(const choice of conflict.choices)select.createEl('option',{text:labels[choice],value:choice});
           select.addEventListener('change',()=>{
-            const decisions=this.decisions[calendarKey]??(this.decisions[calendarKey]=Object.create(null));
+            const decisions=this.decisions[calendarKey]??(this.decisions[calendarKey]=Object.create(null) as Record<string,ConflictDecision>);
             if(!select.value)delete decisions[conflict.uid];
             else decisions[conflict.uid]={key:conflict.decisionKey!,choice:select.value as ConflictChoice};
           });
