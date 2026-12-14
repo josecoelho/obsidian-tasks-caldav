@@ -439,8 +439,8 @@ class CalDAVSettingTab extends PluginSettingTab {
 				}));
 
 		new Setting(containerEl)
-			.setName('Comment placement (Abyss)')
-			.setDesc('Only applies to Abyss. Many task apps, including Nextcloud Tasks and Tasks.org, do not show CalDAV comments. Choose Description or Both to keep comments visible.')
+			.setName('Comment placement')
+			.setDesc('Applies to Abyss tasks only. Many calendar clients do not display comments. Choose description or both to keep them visible.')
 			.addDropdown(dropdown=>dropdown
 				.addOption('description','Description only')
 				.addOption('comment','Comment field only')
