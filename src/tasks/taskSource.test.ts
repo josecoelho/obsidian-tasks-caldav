@@ -1,7 +1,8 @@
 import { chooseTaskSource, validTime, validDuration, durationMarkdown, dependencyIds } from './taskSource';
 describe('task source', () => {
-  it('preserves Tasks in auto and falls back only to enabled Abyss', () => {
-    expect(chooseTaskSource('auto', true, true)).toBe('tasks');
+  it('prefers Abyss in auto and respects explicit selection', () => {
+    expect(chooseTaskSource('auto', true, true)).toBe('abyss');
+    expect(chooseTaskSource('auto', true, false)).toBe('tasks');
     expect(chooseTaskSource('auto', false, true)).toBe('abyss');
     expect(chooseTaskSource('auto', false, false)).toBeNull();
     expect(chooseTaskSource('abyss', true, false)).toBeNull();
