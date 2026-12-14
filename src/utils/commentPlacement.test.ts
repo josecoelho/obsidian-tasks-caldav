@@ -85,6 +85,22 @@ describe('comment placement',()=>{
     expect(next.toObsidian).toHaveLength(0);
     expect(next.toCalDAV).toHaveLength(1);
   });
+  test('keeps intact standard comments if the entire plain description was replaced',()=>{
+    const local={...base,commentPlacement:'both' as const};
+    const original=read(mapper.taskToVTODO(local,'a'));
+    const changed={...original,commentReadback:{...original.commentReadback!,rawBody:'Edited description',block:'',entries:[],mirror:false}};
+    const logical=reconcileCalendarComments(changed,local);
+    expect(logical.body).toBe('Edited description');
+    expect(logical.abyssProjection).toEqual(comments);
+    expect(logical.commentReadback?.entries).toEqual([]);
+  });
+  test('rejects divergent edits instead of silently choosing a copy',()=>{
+    const local={...base,commentPlacement:'both' as const};
+    const original=read(mapper.taskToVTODO(local,'a'));
+    const raw=original.commentReadback!;
+    const changed={...original,commentReadback:{...raw,rawBody:raw.rawBody.replace('Undated comment','Copy edit'),fieldEntries:[comments[0],{...comments[1],value:'Field edit'}]}};
+    expect(()=>reconcileCalendarComments(changed,local)).toThrow('edited differently');
+  });
   test('preserves arbitrary description lists without a proven boundary',()=>{
     const raw='Description\n\n- A normal list item';
     expect(readCommentCopies(raw,[]).body).toBe(raw);
