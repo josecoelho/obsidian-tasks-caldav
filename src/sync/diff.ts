@@ -20,7 +20,7 @@ function makeConflict(uid:string,obs:CommonTask,cal:CommonTask,base:CommonTask,r
 }
 function chosen(conflict:Conflict,options:DiffOptions):ConflictChoice|undefined{
   const decision=options.decisions?.[conflict.uid];
-  return decision?.key===conflict.decisionKey&&conflict.choices?.includes(decision.choice)?decision.choice:undefined;
+  return decision&&decision.key===conflict.decisionKey&&conflict.choices?.includes(decision.choice)?decision.choice:undefined;
 }
 function sameLogical(a:CommonTask,b:CommonTask,projectManaged:boolean):boolean{
   return tasksEqual(a,b)&&syncProjectionSignature(a.abyssProjection)===syncProjectionSignature(b.abyssProjection)&&(!projectManaged||projectSignature(a.abyssProjection)===projectSignature(b.abyssProjection));

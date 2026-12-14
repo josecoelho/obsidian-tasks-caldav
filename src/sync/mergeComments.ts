@@ -33,7 +33,7 @@ export function mergeComments(
   const desired=new Map<string,number>();
   for(const k of keys){
     const n=b.get(k)??0,a=l.get(k)??0,c=r.get(k)??0;
-    desired.set(k,a===n?c:c===n?a:a<n&&c<n?Math.min(a,c):a>n&&c>n?Math.max(a,c):Math.max(0,Math.min(a,c)));
+    desired.set(k,a===n?c:c===n?a:a<n&&c<n?Math.min(a,c):a>n&&c>n?Math.max(a,c):Math.max(0,a+c-n));
   }
   const output:AbyssWireProperty[]=[];
   // Preserve left order, append only the remaining right-side occurrences.
