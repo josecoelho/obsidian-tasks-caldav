@@ -114,7 +114,7 @@ function unionComments(fields:AbyssWireProperty[],entries:AbyssWireProperty[]):A
 }
 export function mergeCommentReadback(values:AbyssWireProperty[],read:CommentReadback):AbyssWireProperty[]{
   const fields=commentsOnly(values);
-  return read.mirror&&fields.length?values:[...values.filter(p=>p.name!=='comment'),...unionComments(fields,read.entries)];
+  return read.mirror&&fields.length?values:[...values,...unionComments(fields,read.entries).slice(fields.length)];
 }
 export function expectedCommentSnapshot(task:CommonTask):CommentSnapshot|undefined{
   if(!task.commentPlacement)return undefined;
