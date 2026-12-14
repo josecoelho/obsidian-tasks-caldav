@@ -65,7 +65,7 @@ describe('Fork acceptance with '+(abyss?'Abyss 2.4.0':'Tasks'), function () {
   it('projects title and notes, writes the parent relation, preserves authored text, and round-trips a new remote child', async function () {
     await setFileContent('Tasks.md', [
       '- [ ] **Fork acceptance parent** [[Note|plan]] #sync'+(abyss?' ⏰ 08:15 ⏱️ 1h30m ⏫':''),
-      '    - ==authored note==',
+      (abyss?'    - > ':'    - ')+'==authored note==',
       '    - [ ] '+childTitle+' #sync',
     ].join('\n'));
     await waitForProvider('Fork acceptance parent');
