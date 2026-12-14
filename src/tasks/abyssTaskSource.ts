@@ -195,9 +195,9 @@ export class AbyssTaskSource {
                 } else projects.set(path,null);
               }
               task.abyssProjection=projectProperties([...comments.values()],[...sessions.values()],projects.get(path));
-              // Native description is distinct from timestamped comments and time logs.
-              // Plain historical bullet notes retain the legacy DESCRIPTION behavior.
-              task.abyssDescription=description ?? ([...comments.values()].some(c=>c.timestamp)||sessions.size ? '' : undefined);
+              // The provider distinguishes explicit description carriers, bare comments
+              // and timer entries. Never reclassify plain comments as descriptions.
+              task.abyssDescription=description ?? '';
               task.abyssProjection.push(...externalLinkProperties([snapshot.markdownTitle,description??'',...[...comments.values()].map(c=>c.text)].join('\n')));
             }
             tasks.push(task);
