@@ -1,6 +1,6 @@
 # Abyss Tasks acceptance (upstream #176)
 
-Contract: https://github.com/flowing-abyss/obsidian-abyss-tasks/blob/2.4.0/API.md and api.d.ts. This uses the documented getApi(1) client, not the pre-2.4 internal queries API. All handles are ephemeral; status mutations resolve the authored ID or source location again, use the revision and deadline, and do not replay uncertain mutations. Reads subscribe during pagination and fail rather than treating an incomplete scan as deletion. Ordinary Tasks remains preferred in auto mode. The shared Markdown vault writer remains responsible for task content and IDs.
+Contract: https://github.com/flowing-abyss/obsidian-abyss-tasks/blob/2.4.0/API.md and api.d.ts. This uses the documented getApi(1) client, not the pre-2.4 internal queries API. All handles are ephemeral; status mutations resolve the authored ID or source location again, use the revision and deadline, and do not replay uncertain mutations. Reads subscribe during pagination and fail rather than treating an incomplete scan as deletion. Abyss is preferred in auto mode when both supported providers are enabled. Explicit selection always takes precedence. Preview before switching providers in an existing synced vault. The shared Markdown vault writer remains responsible for task content and IDs.
 
 ## Acceptance
 
