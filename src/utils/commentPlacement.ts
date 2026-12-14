@@ -1,6 +1,29 @@
 import { projectionSignature, type AbyssWireProperty } from '../tasks/abyssProjection';
 import type { CommonTask } from '../sync/types';
 import { appendLinkedContext, splitLinkedContext } from './linkedContext';
+import { cleanNotes, type NotesCleaning, type WikiLinkResolver } from './outboundText';
+
+export function cleanComment(p:AbyssWireProperty,mode?:NotesCleaning,resolve?:WikiLinkResolver):AbyssWireProperty|undefined{
+  const value=cleanNotes(p.value,mode,resolve);
+  return value.trim()?{...p,value}:undefined;
+}
+
+/** Preserve unchanged authored comments and hidden-only local comments.
+ * A remote change to sanitized source cannot safely recover hidden material. */
+export function restoreAuthoredComments(raw:readonly AbyssWireProperty[],incoming:readonly AbyssWireProperty[],mode?:NotesCleaning,resolve?:WikiLinkResolver):AbyssWireProperty[]{
+  const pairs=commentsOnly(raw).map(original=>({original,projected:cleanComment(original,mode,resolve),used:false}));
+  const result=incoming.map(p=>{
+    if(p.name!=='comment')return p;
+    const match=pairs.find(q=>!q.used&&q.projected&&equal([q.projected],[p]));
+    if(!match)return p;
+    match.used=true;return match.original;
+  });
+  for(const p of pairs){
+    if(!p.projected)result.push(p.original);
+    else if(!p.used&&p.original.value!==p.projected.value)throw new Error('Remote edit would overwrite local Markdown or hidden comment text; edit that comment in Obsidian');
+  }
+  return result;
+}
 
 export type CommentPlacement = 'comment' | 'description' | 'both';
 export const DEFAULT_COMMENT_PLACEMENT: CommentPlacement = 'both';
