@@ -362,9 +362,11 @@ export class SyncEngine {
 	): CommonTask[] {
 		const baselineMap = new Map<string, CommonTask>();
 
+		const remoteByUid=new Map(caldavTasks.map(t=>[t.uid,t]));
+		const oldByUid=new Map(this.storage.getBaseline().map(t=>[t.uid,t]));
 		for (const task of obsidianTasks) {
-			const remote=caldavTasks.find(t=>t.uid===task.uid);
-			const old=this.storage.getBaseline().find(t=>t.uid===task.uid);
+			const remote=remoteByUid.get(task.uid);
+			const old=oldByUid.get(task.uid);
 			const observed=remote&&task.commentPlacement?reconcileCalendarComments(remote,old):undefined;
 			baselineMap.set(task.uid,observed?.commentReadback?{...task,commentPlacement:observed.commentPlacement??task.commentPlacement,commentReadback:observed.commentReadback}:task);
 		}
