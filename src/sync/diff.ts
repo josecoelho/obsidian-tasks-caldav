@@ -1,5 +1,5 @@
 import { comparableTask, restoreNativeFields } from './wireProjection';
-import { commentPlacementDiffers, reconcileCalendarComments, CommentCopyConflict, commentsOnly, type CommentConflictPolicy } from '../utils/commentPlacement';
+import { commentPlacementDiffers, reconcileCalendarComments, CommentCopyConflict, commentsOnly, recoverPairedCommentCopy, type CommentConflictPolicy } from '../utils/commentPlacement';
 import { reminderSignature } from '../utils/reminders';
 import { CommonTask, Changeset, SyncChange, Conflict, ConflictStrategy, ConflictDecisions, ConflictChoice } from './types';
 import { projectionSignature, interoperableProjection } from '../tasks/abyssProjection';
@@ -31,6 +31,7 @@ function sameLogical(a:CommonTask,b:CommonTask,projectManaged:boolean):boolean{
  * hierarchy transitions out of a two-sided write: those have native effects. */
 function mergeTaskVersions(obs:CommonTask,cal:CommonTask,base:CommonTask,preference:ConflictStrategy,projectManaged:boolean):{task:CommonTask;conflict:boolean}|undefined{
   if(resolveChangeType(obs,base)==='complete'||resolveChangeType(cal,base)==='complete')return undefined;
+  if((obs.parentUid??null)!==(base.parentUid??null)||(cal.parentUid??null)!==(base.parentUid??null)||!dependencySetsEqual(obs.dependencyUids,base.dependencyUids)||!dependencySetsEqual(cal.dependencyUids,base.dependencyUids))return undefined;
   const groups:(keyof CommonTask)[][]=[
     ['title'],['body'],['priority'],['tags'],['reminders'],
     ['dueDate','scheduledDate','abyssStartDate','timeOfDay','durationMinutes','createdDate'],
@@ -170,7 +171,7 @@ export function diff(
     const rawCal = caldavByUid.get(uid);
     let actualCal=rawCal;
     if(rawCal&&obs?.commentPlacement!==undefined){
-      try{actualCal=reconcileCalendarComments(rawCal,rawBase,options.commentPolicy);}
+      try{actualCal=rawBase?reconcileCalendarComments(rawCal,rawBase,options.commentPolicy):recoverPairedCommentCopy(rawCal,obs);}
       catch(error){
         if(!rawBase)throw error;
         const conflict=makeConflict(uid,obs,rawCal,rawBase,error instanceof Error?error.message:'Cannot reconcile comment copies',error instanceof CommentCopyConflict?['description-wins','comment-wins']:[]);

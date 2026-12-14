@@ -1,7 +1,7 @@
 import { VTODOMapper } from '../caldav/vtodoMapper';
 import { diff } from '../sync/diff';
 import type { CommonTask } from '../sync/types';
-import { commentBlock, readCommentCopies, mergeCommentReadback, commentPlacementDiffers, normalizeCommentPlacement, reconcileCalendarComments, cleanComment, restoreAuthoredComments, type CommentPlacement } from './commentPlacement';
+import { commentBlock, readCommentCopies, mergeCommentReadback, commentPlacementDiffers, normalizeCommentPlacement, reconcileCalendarComments, recoverPairedCommentCopy, cleanComment, restoreAuthoredComments, type CommentPlacement } from './commentPlacement';
 import type { AbyssWireProperty } from '../tasks/abyssProjection';
 
 const comments:AbyssWireProperty[]=[
@@ -144,5 +144,17 @@ describe('safe comment edits and mirror reconciliation',()=>{
     expect(diff([local],[changed],[local],'manual').conflicts[0]).toMatchObject({unresolved:true,choices:['description-wins','comment-wins']});
     expect(reconcileCalendarComments(changed,local,'description-wins').abyssProjection?.[1].value).toBe('Copy edit');
     expect(reconcileCalendarComments(changed,local,'comment-wins').abyssProjection?.[1].value).toBe('Field edit');
+  });
+});
+
+describe('baseline-free paired recovery',()=>{
+  it('recognizes exact matching local description and comments in description-only mode',()=>{
+    const local={...base,commentPlacement:'description' as const};
+    const remote=read(mapper.taskToVTODO(local,'a'));
+    expect(remote.body).not.toBe(base.body);
+    const recovered=recoverPairedCommentCopy(remote,local);
+    expect(recovered.body).toBe(base.body);
+    expect(recovered.abyssProjection).toEqual(comments);
+    expect(recoverPairedCommentCopy({...remote,commentReadback:{...remote.commentReadback!,rawBody:'Unrelated text\n\n- list'}},local).body).toBe(remote.body);
   });
 });

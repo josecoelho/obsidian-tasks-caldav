@@ -182,6 +182,16 @@ export function expectedCommentSnapshot(task:CommonTask):CommentSnapshot|undefin
 /** Three-way physical projection reconciliation. Prior visible copy and
  * COMMENT observations are separate, so an accepted edit is never undone
  * by an older copy during the subsequent sync. Ambiguity is a hard stop. */
+/** Recover a lost baseline only when the paired local description and complete
+ * comment copy match the server text exactly. Never classify arbitrary lists
+ * in an unpaired remote task as comments. */
+export function recoverPairedCommentCopy(remote:CommonTask,local:CommonTask):CommonTask{
+  if(!local.commentPlacement||!remote.commentReadback)return remote;
+  const expected=appendCommentBlock(appendLinkedContext(local.body,local.linkedContext),commentBlock(local.abyssProjection,local.commentPlacement));
+  if(remote.commentReadback.rawBody!==expected)return remote;
+  return reconcileCalendarComments(remote,local);
+}
+
 export function reconcileCalendarComments(remote:CommonTask,base?:CommonTask,policy:CommentConflictPolicy='manual'):CommonTask{
   const observed=remote.commentReadback;
   if(!observed||!base?.commentPlacement)return remote;
@@ -226,7 +236,11 @@ export function reconcileCalendarComments(remote:CommonTask,base?:CommonTask,pol
     if(!fields.length)logical=entries;
     else if(equal(fields,entries))logical=entries;
     else {
-      const result=mergeComments(commentsOnly(base.abyssProjection),entries,fields,policy==='comment-wins'?'right':policy==='description-wins'?'left':'manual');
+      // If the previous physical copies were already different, there is no
+      // common three-way list for interpreting two new replacements.
+      const shared=equal(previous.entries,previous.fieldEntries);
+      const result=shared?mergeComments(commentsOnly(base.abyssProjection),entries,fields,policy==='comment-wins'?'right':policy==='description-wins'?'left':'manual'):
+        {entries:policy==='comment-wins'?fields:entries,conflict:true};
       if(result.conflict&&policy==='manual')throw new CommentCopyConflict(entries,fields);
       logical=result.entries;
     }

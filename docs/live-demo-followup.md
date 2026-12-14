@@ -83,3 +83,18 @@ The native Abyss 2.4.0 parser classifies each direct child separately: `- > text
 ### Presentation constraint
 
 Outbound content is as close to the authored text as practical. Do not insert user-visible synchronization labels, wrappers, undated placeholders, or other editorial content without explicit approval. Keep reconciliation metadata in local sync state when possible. This applies to future changes; existing approved link/context behavior is unchanged by the comment fix.
+
+
+## Merge-first conflict and project follow-up
+
+Scope: independent logical task fields, comment list additions/deletions and mirrored COMMENT/DESCRIPTION changes; shared project metadata. Multi-homing remains out of scope (#22).
+
+Decision table: identical edits converge; one changed side wins; disjoint changes merge; conflicting replacements use the configured side, otherwise hold the task and retain its baseline. For task delete versus edit, the configured side determines restoration or deletion; manual is the default when enabled. The existing result modal offers a per-task one-time selection bound to the exact reviewed snapshot. No timestamp-based last-write-wins: the Abyss API exposes revisions and authored comment timestamps, not reliable per-field edit times; a VTODO LAST-MODIFIED or file mtime covers the whole object/file. Completion, recurrence and hierarchy transitions use native effects and are not combined with a simultaneous two-sided update.
+
+Comment text: exact projection matches retain original Markdown; a single uniquely reversible literal change can be applied while retaining hidden text and formatting outside the changed span. Multiple candidates, incompatible simultaneous replacements, uncertain deletion of hidden content, structurally invalid native rows, or an unprovable description boundary require review. A paired record without a baseline can recover only an exact matching local description and complete comment copy. Unpaired lists remain ordinary descriptions. No user-visible markers are added.
+
+Projects: REFID groups known projects; status and writable schema fields use the native API and the existing opt-in. Combine changes by field across VTODO copies against each member's baseline; stale values are not interpreted as edits. Conflicting shared fields are held. Routing a new task or moving a task does not authorize changing the target project metadata; subsequent edits on an established member do. Names, derived tags, unknown project creation/rename, independent nested moves, and removal without a destination remain outside safe native mutation. No automatic creation of projects based on names or unfamiliar hashed identifiers.
+
+Planning: RFC 5545 and RFC 10051 distinguish DTSTART/DUE deadline window and estimated effort. A separate scheduled date or unanchored planning clock has no direct standard VTODO field; linked VEVENT blocks could represent a schedule but would create additional calendar objects. Retain the agreed standard-only scalar contract.
+
+Acceptance: independent task edits, comment additions/deletions/replacements, manual selection with stale decision rejection, held baselines, project sibling field merging and no implicit target metadata change. Existing client rendering and notification checks remain separate.

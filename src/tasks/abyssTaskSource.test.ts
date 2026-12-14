@@ -359,7 +359,7 @@ describe('native idempotent completion policies',()=>{
 });
 
 describe('Project mutation',()=>{
-  it('moves a root to a known project and verifies writable field readback',async()=>{
+  it('moves a root without overwriting target metadata, then verifies a separate field edit',async()=>{
     const f=fixture();
     const {projectRef}=await import('./abyssProjects');
     const path='Projects/New.md';
@@ -373,6 +373,10 @@ describe('Project mutation',()=>{
     const after=[{name:'refid',type:'text' as const,value:await projectRef('Test vault',path)},{name:'x-obsidian-project',type:'text' as const,value:JSON.stringify({fields:[{id:'budget',value:20}]})}];
     const result=await source.applyProject(mapAbyssTask(task,'- [ ] Review'),[],after);
     expect(result.taskLocation.path).toBe(path);
+    expect(moveTask).toHaveBeenCalledTimes(1);
+    expect(update).not.toHaveBeenCalled();
+    const before=[after[0],{...after[1],value:JSON.stringify({fields:[{id:'budget',value:10}]})}];
+    await source.applyProject(result,before,after);
     expect(moveTask).toHaveBeenCalledTimes(1);
     expect(update).toHaveBeenCalledWith(expect.objectContaining({fields:[{fieldId:'budget',value:20}]}));
   });

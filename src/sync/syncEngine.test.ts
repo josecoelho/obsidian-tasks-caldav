@@ -443,7 +443,7 @@ describe('SyncEngine', () => {
       });
       mockGetBaseline.mockReturnValue([{
         uid: '20250101-del',
-        description: 'Task to delete on CalDAV',
+        title: 'Task to delete on CalDAV',
         status: 'TODO',
         dueDate: null,
         startDate: null,
@@ -2030,10 +2030,8 @@ describe('SyncEngine', () => {
       expect(updates[updates.length - 1]).toEqual({ pullDone: 1, pullTotal: 1, pushDone: 1, pushTotal: 1 });
     });
   });
-});
 
-
-describe('manual conflict baseline safety',()=>{
+  describe('manual conflict baseline safety',()=>{
   it('holds a conflicted task, preserves its baseline and applies an explicit choice',async()=>{
     const base:CommonTask={uid:'20250101-abc',title:'Original',status:'TODO',dueDate:null,startDate:null,scheduledDate:null,completedDate:null,priority:'none',tags:[],recurrenceRule:'',body:''};
     mockGetAllTasksWithBody.mockResolvedValue(withBody(makeObsidianTask({description:'Local',id:base.uid,originalMarkdown:'- [ ] Local 🆔 20250101-abc #sync'})));
@@ -2050,4 +2048,6 @@ describe('manual conflict baseline safety',()=>{
     const decided=await engine.sync({dryRun:true,decisions:{[base.uid]:{key:conflict.decisionKey!,choice:'caldav-wins'}}});
     expect(decided.details.toObsidian[0].task.title).toBe('Remote');
   });
+});
+
 });

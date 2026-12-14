@@ -257,7 +257,7 @@ export class SyncEngine {
 		idMapping: IdMapping,
 	): void {
 		for (const change of changeset.toObsidian) {
-			if (change.type === "create") {
+			if (change.type === "create" && !change.task.uid) {
 				change.task.uid = this.mintTaskIdForCaldav(change.task, idMapping);
 			}
 		}
@@ -319,7 +319,7 @@ export class SyncEngine {
 
 		for (const change of changeset.toCalDAV) {
 			if (change.type === "create") {
-				const caldavUID = change.task.uid;
+				const caldavUID = idMapping.taskIdToCaldavUid[change.task.uid]??change.task.uid;
 				idMapping.taskIdToCaldavUid[change.task.uid] = caldavUID;
 				idMapping.caldavUidToTaskId[caldavUID] = change.task.uid;
 			}
