@@ -131,6 +131,7 @@ export function reconcileCalendarComments(remote:CommonTask,base?:CommonTask):Co
   const previous=base.commentSnapshot??expectedCommentSnapshot(base)!;
   const mode=base.commentPlacement;
   let body=observed.rawBody,block='',entries:AbyssWireProperty[]=[];
+  let replacedDescription=false;
   if(observed.legacy){
     const old=legacyBlock(body)!;
     body=old.body;block=old.block;entries=old.entries;
@@ -148,6 +149,10 @@ export function reconcileCalendarComments(remote:CommonTask,base?:CommonTask):Co
       }else if(observed.block){
         // A corroborated exact COMMENT copy also proves the boundary.
         body=exactSuffix(body,observed.block)!;block=observed.block;entries=observed.entries;
+      }else if(mode==='both'&&observed.fieldEntries.length&&equal(observed.fieldEntries,previous.fieldEntries)&&!/^[-*+] /m.test(body)){
+        // A client replacing the entire note without any comment list is
+        // a description edit; the intact COMMENT fields prevent data loss.
+        replacedDescription=true;
       }else throw new Error('Description and comments changed ambiguously; edit in Obsidian or restore the original note');
     }
   }else if(mode!=='comment'&&observed.block){
@@ -159,6 +164,7 @@ export function reconcileCalendarComments(remote:CommonTask,base?:CommonTask):Co
   let logical=commentsOnly(base.abyssProjection);
   if(mode==='comment')logical=fields;
   else if(mode==='description')logical=unionComments(fields,entries);
+  else if(replacedDescription)logical=fields;
   else if(copyChanged&&fieldChanged){
     if(!fields.length)logical=entries;
     else if(equal(fields,entries))logical=entries;
