@@ -7,6 +7,7 @@ import {
 import { ObsidianMapper } from "../tasks/obsidianMapper";
 import { planParentChange } from "./parentPlan";
 import { assertAcyclicDependencies, uniqueDependencies, mergeAuthoredDependencies } from './dependencies';
+import { normalizeCommentPlacement, type CommentPlacement } from '../utils/commentPlacement';
 import { cleanTitle, cleanNotes, NotesCleaning } from "../utils/outboundText";
 import { externalLinkProperties, projectionSignature, interoperableProjection, isLocalTimerProperty } from '../tasks/abyssProjection';
 import { nativeEntries, nativeEntryRows, nativeEntrySignature } from '../tasks/abyssInbound';
@@ -33,6 +34,7 @@ export interface ObsidianSyncSettings {
 	obsidianLinkFormat?: ObsidianLinkFormat;
 	notesCleaning?: NotesCleaning;
 	includeLinkedContext?: boolean;
+	commentPlacement?: CommentPlacement;
 	// Called at normalize time so vault renames are picked up without reconstructing the adapter.
 	getVaultName?: () => string;
 }
@@ -133,6 +135,7 @@ export class ObsidianAdapter {
 			const common = this.mapper.toCommonTask(task, taskId, body);
 			this.authoredText.set(taskId, {title: common.title, body: common.body});
 			if(common.abyssProjection !== undefined) {
+				common.commentPlacement=normalizeCommentPlacement(this.settings.commentPlacement);
 				common.localTimerProjection=common.abyssProjection.filter(isLocalTimerProperty);
 				const props=[...interoperableProjection(common.abyssProjection),...externalLinkProperties(common.body)];
 				const seen=new Set<string>();
