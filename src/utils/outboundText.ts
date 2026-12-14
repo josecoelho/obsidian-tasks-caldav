@@ -1,9 +1,32 @@
 /** Outbound projection of authored Markdown, not a vault rewrite. */
 export type NotesCleaning = 'markdown' | 'plain' | 'none';
 
+function codePattern():RegExp { return /(^[ \t]*(```+|~~~+)[^\n]*\n[\s\S]*?^[ \t]*\2[ \t]*(?=\n|$))|(`+)([\s\S]*?)\3/gm; }
+
+// Strip private Obsidian comments across code ranges, while respecting literal
+// percent markers inside actual code. An unclosed private span is not exported.
+export function stripHiddenComments(text:string):string {
+  let hidden=false, output='', offset=0;
+  const consume=(part:string)=>{
+    const parts=part.split('%%');
+    for(let i=0;i<parts.length;i++){
+      if(i)hidden=!hidden;
+      if(!hidden)output+=parts[i];
+    }
+  };
+  for(const match of text.matchAll(codePattern())){
+    const index=match.index??0;
+    consume(text.slice(offset,index));
+    if(!hidden)output+=match[0];
+    offset=index+match[0].length;
+  }
+  consume(text.slice(offset));
+  return output;
+}
+
 // Code spans and fenced blocks are literal; never interpret their contents as links.
 export function transformOutsideCode(text: string, transform: (part: string) => string, plain: boolean): string {
-  const pattern = /(^[ \t]*(```+|~~~+)[^\n]*\n[\s\S]*?^[ \t]*\2[ \t]*(?=\n|$))|(`+)([\s\S]*?)\3/gm;
+  const pattern = codePattern();
   let output = '';
   let offset = 0;
   for (const match of text.matchAll(pattern)) {
@@ -21,7 +44,6 @@ export type WikiLinkResolver = (target: string) => string | undefined;
 
 function obsidianSyntax(text: string, resolve?: WikiLinkResolver): string {
   return text
-    .replace(/%%[\s\S]*?%%/g, '')
     .replace(/!?\[\[([^\]\n]+)\]\]/g, (_whole: string, value: string) => {
       const separator = value.indexOf('|');
       const target = separator < 0 ? value : value.slice(0, separator);
@@ -49,13 +71,13 @@ function standardMarkdown(text: string, preserveStrike = false): string {
 }
 
 export function cleanTitle(text: string): string {
-  return transformOutsideCode(text, part => standardMarkdown(obsidianSyntax(part), true), true)
+  return transformOutsideCode(stripHiddenComments(text), part => standardMarkdown(obsidianSyntax(part), true), true)
     .replace(/\s+/g, ' ').trim();
 }
 
 export function cleanNotes(text: string, mode: NotesCleaning = 'markdown', resolve?: WikiLinkResolver): string {
   if (mode === 'none') return text;
-  return transformOutsideCode(text, part => {
+  return transformOutsideCode(stripHiddenComments(text), part => {
     const cleaned = obsidianSyntax(part, mode === 'markdown' ? resolve : undefined);
     return mode === 'plain' ? standardMarkdown(cleaned) : cleaned;
   }, mode === 'plain');
