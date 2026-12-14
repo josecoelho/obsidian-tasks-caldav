@@ -238,9 +238,9 @@ export class ObsidianAdapter {
 							globalFilter,
 						);
 
-						if(this.wrapper.usesAbyss?.()&&(nativeEntries(change.task.abyssProjection).length||referenceEntries(change.task.abyssProjection).length)){
+						if(this.wrapper.usesAbyss?.()){
 							const head=markdown.split('\n')[0];
-							const body=mergeReferenceBody(change.task.body,[],change.task.abyssProjection).split('\n').filter(Boolean).map(l=>'    - > '+l);
+							const body=(change.task.body||referenceEntries(change.task.abyssProjection).length?mergeReferenceBody(change.task.body,[],change.task.abyssProjection).split('\n').map(l=>'    - > '+l):[]);
 							const rows=nativeEntries(change.task.abyssProjection).flatMap(p=>nativeEntryRows(p).map(r=>'    '+r));
 							markdown=[head,...body,...rows].join('\n');
 						}
