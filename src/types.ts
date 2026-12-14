@@ -1,5 +1,6 @@
 import type { ObsidianLinkFormat, ObsidianLinkScheme, ObsidianLinkPlacement } from './utils/obsidianDescriptionLink';
 import type { TaskSource } from './tasks/taskSource';
+import { DEFAULT_COMMENT_PLACEMENT, type CommentPlacement } from './utils/commentPlacement';
 import type { NotesCleaning } from './utils/outboundText';
 
 export type SyncDirection = 'bidirectional' | 'pull' | 'push';
@@ -47,6 +48,7 @@ export interface CalDAVSettings {
   obsidianLinkPlacement?: ObsidianLinkPlacement;
   notesCleaning?: NotesCleaning;
   includeLinkedContext?: boolean;
+  commentPlacement?: CommentPlacement;
   showAutoSyncNotifications: boolean;
   /**
    * Keep passwords inside data.json instead of Obsidian's secret storage.
@@ -78,6 +80,7 @@ export const DEFAULT_CALDAV_SETTINGS: CalDAVSettings = {
   obsidianLinkPlacement: 'both',
   notesCleaning: 'markdown',
   includeLinkedContext: false,
+  commentPlacement: DEFAULT_COMMENT_PLACEMENT,
   showAutoSyncNotifications: false,
 };
 
