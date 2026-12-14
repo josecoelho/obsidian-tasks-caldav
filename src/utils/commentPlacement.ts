@@ -1,74 +1,158 @@
 import { projectionSignature, type AbyssWireProperty } from '../tasks/abyssProjection';
+import type { CommonTask } from '../sync/types';
+import { appendLinkedContext, splitLinkedContext } from './linkedContext';
 
 export type CommentPlacement = 'comment' | 'description' | 'both';
 export const DEFAULT_COMMENT_PLACEMENT: CommentPlacement = 'both';
 export function normalizeCommentPlacement(value:unknown):CommentPlacement {
   return value==='comment'||value==='description'||value==='both'?value:DEFAULT_COMMENT_PLACEMENT;
 }
-const heading='[Obsidian comments]';
-const mirrorHeading='[Obsidian comments (copy)]';
-const end='[End Obsidian comments]';
-
 export function commentsOnly(values?:readonly AbyssWireProperty[]):AbyssWireProperty[]{
   return (values??[]).filter(p=>p.name==='comment');
 }
 
-/** Keep original text/timestamp reversible. Every continuation is indented;
- * marker-like comment text cannot terminate the generated block. */
+/** Render only authored content, using the native date-colon convention. */
 export function commentBlock(values:readonly AbyssWireProperty[]|undefined,placement:CommentPlacement):string{
-  const comments=commentsOnly(values);
-  if(placement==='comment'||!comments.length)return '';
-  const rows=comments.flatMap(p=>{
+  if(placement==='comment')return '';
+  return commentsOnly(values).flatMap(p=>{
     const lines=p.value.split('\n');
-    return ['- ['+(p.timestamp??'undated')+'] '+lines[0],...lines.slice(1).map(l=>'  '+l)];
-  });
-  return [placement==='both'?mirrorHeading:heading,...rows,end].join('\n');
+    return ['- '+(p.timestamp?p.timestamp+': ':'')+lines[0],...lines.slice(1).map(l=>'  '+l)];
+  }).join('\n');
 }
 export function appendCommentBlock(body:string,block:string):string{
   return block?(body?body+'\n\n':'')+block:body;
 }
 
-export interface CommentReadback {
+export interface CommentSnapshot {
   block:string;
-  mirror:boolean;
   entries:AbyssWireProperty[];
   fieldEntries:AbyssWireProperty[];
 }
-export function splitCommentBlock(body:string):{body:string;block:string;mirror:boolean;entries:AbyssWireProperty[]}{
-  if(!body.endsWith('\n'+end))return {body,block:'',mirror:false,entries:[]};
-  const lines=body.split('\n');
-  let start=lines.length-2;
-  while(start>=0&&lines[start]!==heading&&lines[start]!==mirrorHeading)start--;
-  if(start<0||(start>0&&lines[start-1]!==''))return {body,block:'',mirror:false,entries:[]};
-  const entries:AbyssWireProperty[]=[];
-  for(const line of lines.slice(start+1,-1)){
-    const match=/^- \[([^\]]+)\] (.*)$/.exec(line);
-    if(match){
-      const timestamp=match[1];
-      if(timestamp!=='undated'&&!/^\d{4}-\d{2}-\d{2}(?:T[^\s]+)?$/.test(timestamp))throw new Error('Invalid timestamp in generated Obsidian comments');
-      entries.push({name:'comment',type:'text',value:match[2],...(timestamp==='undated'?{}:{timestamp})});
-    }else if(line.startsWith('  ')&&entries.length)entries[entries.length-1].value+='\n'+line.slice(2);
-    else throw new Error('Invalid generated Obsidian comments block');
-  }
-  return {body:lines.slice(0,Math.max(0,start-1)).join('\n'),block:lines.slice(start).join('\n'),mirror:lines[start]===mirrorHeading,entries};
+export interface CommentReadback extends CommentSnapshot {
+  rawBody:string;
+  legacy?:boolean;
+  mirror:boolean;
 }
 
-/** Standard COMMENT is authoritative in both mode while present. If a
- * client drops all COMMENT properties, the copy is a recovery source.
- * Description-only mode can coexist with unrelated server comments. */
-export function mergeCommentReadback(values:AbyssWireProperty[],read:CommentReadback):AbyssWireProperty[]{
-  const fields=commentsOnly(values);
-  if(read.mirror&&fields.length)return values;
-  const unmatched=fields.slice();
-  const result=values.slice();
-  for(const entry of read.entries){
-    const i=unmatched.findIndex(p=>projectionSignature([p])===projectionSignature([entry]));
-    if(i>=0)unmatched.splice(i,1);else result.push(entry);
+const equal=(a:readonly AbyssWireProperty[],b:readonly AbyssWireProperty[])=>projectionSignature(a)===projectionSignature(b);
+const stamp=/^(\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2}))?): (.*)$/;
+
+function parseRows(block:string,legacy=false):AbyssWireProperty[]|undefined{
+  if(!block)return [];
+  const entries:AbyssWireProperty[]=[];
+  for(const line of block.split('\n')){
+    if(line.startsWith('- ')){
+      const text=line.slice(2);
+      const old=legacy?/^\[([^\]]+)\] (.*)$/.exec(text):null;
+      const dated=legacy?null:stamp.exec(text);
+      if(legacy&&!old)return undefined;
+      const timestamp=old?(old[1]==='undated'?undefined:old[1]):dated?.[1];
+      entries.push({name:'comment',type:'text',value:old?.[2]??dated?.[2]??text,...(timestamp?{timestamp}:{})});
+    }else if(line.startsWith('  ')&&entries.length)entries[entries.length-1].value+='\n'+line.slice(2);
+    else return undefined;
+  }
+  return entries;
+}
+function exactSuffix(raw:string,block:string):string|undefined{
+  if(!block)return undefined;
+  if(raw===block)return '';
+  return raw.endsWith('\n\n'+block)?raw.slice(0,-block.length-2):undefined;
+}
+
+/** Read the previous experimental format only; never generate its labels. */
+function legacyBlock(raw:string):{body:string;block:string;entries:AbyssWireProperty[];mirror:boolean}|undefined{
+  const end='[End Obsidian comments]';
+  if(!raw.endsWith('\n'+end))return undefined;
+  const lines=raw.split('\n');
+  let i=lines.length-2;
+  while(i>=0&&lines[i]!=='[Obsidian comments]'&&lines[i]!=='[Obsidian comments (copy)]')i--;
+  if(i<0||(i>0&&lines[i-1]!==''))return undefined;
+  const entries=parseRows(lines.slice(i+1,-1).join('\n'),true);
+  if(!entries)throw new Error('Cannot safely read previously generated comment text');
+  return {body:lines.slice(0,Math.max(0,i-1)).join('\n'),block:lines.slice(i).join('\n'),entries,mirror:lines[i]==='[Obsidian comments (copy)]'};
+}
+
+/** Without a baseline only split an exact copy corroborated by COMMENT. */
+export function readCommentCopies(raw:string,fields:AbyssWireProperty[],owned=fields):{body:string;readback:CommentReadback}{
+  const old=legacyBlock(raw);
+  if(old)return {body:old.body,readback:{rawBody:raw,block:old.block,entries:old.entries,fieldEntries:fields,legacy:true,mirror:old.mirror}};
+  const block=commentBlock(owned,'both');
+  const body=exactSuffix(raw,block);
+  if(body!==undefined)return {body,readback:{rawBody:raw,block,entries:owned,fieldEntries:fields,mirror:true}};
+  return {body:raw,readback:{rawBody:raw,block:'',entries:[],fieldEntries:fields,mirror:false}};
+}
+function unionComments(fields:AbyssWireProperty[],entries:AbyssWireProperty[]):AbyssWireProperty[]{
+  const unmatched=fields.slice(),result=fields.slice();
+  for(const p of entries){
+    const i=unmatched.findIndex(q=>equal([p],[q]));
+    if(i<0)result.push(p);else unmatched.splice(i,1);
   }
   return result;
 }
+export function mergeCommentReadback(values:AbyssWireProperty[],read:CommentReadback):AbyssWireProperty[]{
+  const fields=commentsOnly(values);
+  return read.mirror&&fields.length?values:[...values.filter(p=>p.name!=='comment'),...unionComments(fields,read.entries)];
+}
+export function expectedCommentSnapshot(task:CommonTask):CommentSnapshot|undefined{
+  if(!task.commentPlacement)return undefined;
+  const entries=commentsOnly(task.abyssProjection);
+  return {block:commentBlock(entries,task.commentPlacement),entries:task.commentPlacement==='comment'?[]:entries,fieldEntries:task.commentPlacement==='description'?[]:entries};
+}
+
+/** Three-way physical projection reconciliation. Prior visible copy and
+ * COMMENT observations are separate, so an accepted edit is never undone
+ * by an older copy during the subsequent sync. Ambiguity is a hard stop. */
+export function reconcileCalendarComments(remote:CommonTask,base?:CommonTask):CommonTask{
+  const observed=remote.commentReadback;
+  if(!observed||!base?.commentPlacement)return remote;
+  const previous=base.commentSnapshot??expectedCommentSnapshot(base)!;
+  const mode=base.commentPlacement;
+  let body=observed.rawBody,block='',entries:AbyssWireProperty[]=[];
+  if(observed.legacy){
+    const old=legacyBlock(body)!;
+    body=old.body;block=old.block;entries=old.entries;
+  }else if(previous.block){
+    const exact=exactSuffix(body,previous.block);
+    if(exact!==undefined){body=exact;block=previous.block;entries=previous.entries;}
+    else {
+      const prefix=appendLinkedContext(base.body,base.linkedContext);
+      if(body===prefix){body=prefix;}
+      else if(!prefix||body.startsWith(prefix+'\n\n')){
+        const candidate=prefix?body.slice(prefix.length+2):body;
+        const parsed=parseRows(candidate);
+        if(!parsed)throw new Error('Cannot distinguish edited description from comments; edit in Obsidian or restore the original note');
+        body=prefix;block=candidate;entries=parsed;
+      }else if(observed.block){
+        // A corroborated exact COMMENT copy also proves the boundary.
+        body=exactSuffix(body,observed.block)!;block=observed.block;entries=observed.entries;
+      }else throw new Error('Description and comments changed ambiguously; edit in Obsidian or restore the original note');
+    }
+  }else if(mode!=='comment'&&observed.block){
+    body=exactSuffix(body,observed.block)!;block=observed.block;entries=observed.entries;
+  }
+  const fields=observed.fieldEntries;
+  const fieldChanged=!equal(fields,previous.fieldEntries);
+  const copyChanged=!equal(entries,previous.entries);
+  let logical=commentsOnly(base.abyssProjection);
+  if(mode==='comment')logical=fields;
+  else if(mode==='description')logical=unionComments(fields,entries);
+  else if(copyChanged&&fieldChanged){
+    if(!fields.length)logical=entries;
+    else if(equal(fields,entries))logical=entries;
+    else throw new Error('Comment field and description comments were edited differently; reconcile in Obsidian before syncing');
+  }else if(copyChanged)logical=entries;
+  else if(fieldChanged&&fields.length)logical=fields;
+  else if(!fieldChanged&&!copyChanged){/* retain the last agreed logical values */}
+  else if(!previous.entries.length)logical=fields;
+  // Empty COMMENT with a surviving copy is treated as an unsupported client.
+  const description=splitLinkedContext(body);
+  return {...remote,body:description.body,linkedContext:description.context,commentPlacement:mode,
+    abyssProjection:[...(remote.abyssProjection??[]).filter(p=>p.name!=='comment'),...logical],
+    commentReadback:{...observed,block,entries,mirror:mode==='both'}};
+}
+
 export function commentPlacementDiffers(values:readonly AbyssWireProperty[]|undefined,placement:CommentPlacement,read:CommentReadback):boolean{
   if(commentBlock(values,placement)!==read.block)return true;
   if(placement==='description')return read.fieldEntries.length>0;
-  return projectionSignature(commentsOnly(values))!==projectionSignature(read.fieldEntries);
+  return !equal(commentsOnly(values),read.fieldEntries);
 }
