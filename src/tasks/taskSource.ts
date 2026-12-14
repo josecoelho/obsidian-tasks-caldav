@@ -5,8 +5,8 @@ export type SelectedSource = Exclude<TaskSource, 'auto'>;
 export function chooseTaskSource(preference: TaskSource, tasks: boolean, abyss: boolean): SelectedSource | null {
   if (preference === 'tasks') return tasks ? 'tasks' : null;
   if (preference === 'abyss') return abyss ? 'abyss' : null;
-  // Preserve the existing Tasks source when both are enabled.
-  return tasks ? 'tasks' : abyss ? 'abyss' : null;
+  // Prefer the richer supported native provider; explicit selection always wins.
+  return abyss ? 'abyss' : tasks ? 'tasks' : null;
 }
 
 export function validTime(value: string | null | undefined): string | null {
