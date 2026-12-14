@@ -226,7 +226,7 @@ MIT
 
 ### Alternative task source (Abyss Tasks)
 
-In settings, choose Auto-detect, Obsidian Tasks, or Abyss Tasks (API v1, tested contract from 2.4.0). Auto prefers Obsidian Tasks when both are enabled. Abyss uses a consistent paginated snapshot and native revision-bound status mutations. A planning clock is exported on a single date anchor; otherwise it stays in the vault. Effort is represented by ESTIMATED-DURATION, never by deadline DURATION. See [Abyss acceptance](docs/abyss-acceptance.md).
+In settings, choose Auto-detect, Obsidian Tasks, or Abyss Tasks (API v1, tested contract from 2.4.0). Auto prefers Abyss when both supported providers are enabled. Explicit Tasks or Abyss selection always takes precedence. Preview sync before changing providers in a previously synced vault. Abyss uses a consistent paginated snapshot and native revision-bound status mutations. A planning clock is exported on a single date anchor; otherwise it stays in the vault. Effort is represented by ESTIMATED-DURATION, never by deadline DURATION. See [Abyss acceptance](docs/abyss-acceptance.md).
 
 ### CalDAV text format
 
