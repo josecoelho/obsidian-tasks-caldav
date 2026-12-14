@@ -86,9 +86,12 @@ describe('ObsidianTasksWrapper', () => {
                 expect(source.setStatus).toHaveBeenCalledWith(task,'CANCELLED',false);
                 await expect(abyss.getAbyssStatusSymbol('CANCELLED')).resolves.toBe('-');
                 expect(wrapper.initialize()).toBe(true);
-                expect(wrapper.usesAbyss()).toBe(false);
-                await expect(wrapper.applyAbyssStatus(task,'DONE')).rejects.toThrow('not active');
-                await expect(wrapper.getAbyssStatusSymbol('DONE')).resolves.toBeUndefined();
+                expect(wrapper.usesAbyss()).toBe(true);
+                const explicitTasks = new ObsidianTasksWrapper(mockApp as unknown as App, 'tasks');
+                expect(explicitTasks.initialize()).toBe(true);
+                expect(explicitTasks.usesAbyss()).toBe(false);
+                await expect(explicitTasks.applyAbyssStatus(task,'DONE')).rejects.toThrow('not active');
+                await expect(explicitTasks.getAbyssStatusSymbol('DONE')).resolves.toBeUndefined();
                 delete plugins['abyss-tasks'];
                 expect(abyss.initialize()).toBe(false);
                 expect(abyss.isReady()).toBe(false);
