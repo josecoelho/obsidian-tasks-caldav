@@ -1,5 +1,6 @@
 import { App, Editor, Notice, Platform, Plugin, PluginSettingTab, Setting } from 'obsidian';
 import { CalDAVSettings, CalendarMapping, SyncDirection } from './src/types';
+import { normalizeCommentPlacement } from './src/utils/commentPlacement';
 import { describeIncompleteCalendar } from './src/utils/calendarConfig';
 import { calendarLabel } from './src/utils/calendarLabel';
 import { loadSettingsFrom, resolveSettings } from './src/utils/settingsLoader';
@@ -434,6 +435,19 @@ class CalDAVSettingTab extends PluginSettingTab {
 				.onChange(async value => {
 					if (value !== 'markdown' && value !== 'plain' && value !== 'none') return;
 					this.plugin.settings.notesCleaning = value;
+					await this.plugin.saveSettings();
+				}));
+
+		new Setting(containerEl)
+			.setName('Comment placement (Abyss)')
+			.setDesc('Many task apps, including Nextcloud Tasks and Tasks.org, do not show CalDAV comments. Choose Description or Both to keep comments visible.')
+			.addDropdown(dropdown=>dropdown
+				.addOption('description','Description only')
+				.addOption('comment','Comment field only')
+				.addOption('both','Both')
+				.setValue(normalizeCommentPlacement(this.plugin.settings.commentPlacement))
+				.onChange(async value=>{
+					this.plugin.settings.commentPlacement=normalizeCommentPlacement(value);
 					await this.plugin.saveSettings();
 				}));
 
