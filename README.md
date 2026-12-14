@@ -248,3 +248,10 @@ Completion-relative recurrence exports one nonrecurring current occurrence; the 
 ### Pre-release CalDAV wire format
 
 Abyss date and effort data use DTSTART, DUE, CREATED and ESTIMATED-DURATION. A distinct scheduled date when DTSTART is occupied, an unanchored/ambiguous planning clock, the exact checkbox symbol, cancellation day and completion policy stay native to Obsidian and are preserved on paired incoming edits. Old fork-specific scalar properties are no longer interpreted; do not expect earlier experimental records to round-trip. See [the pre-release wire contract](docs/live-demo-followup.md#pre-release-wire-contract-breaking-change). Ordinary Tasks behavior and unrelated vendor properties remain supported.
+
+
+### Abyss comment placement
+
+Abyss uses `- > text` for each description line, `- text` for a comment, and `- YYYY-MM-DD: text` for a dated comment. A bare bullet is a comment even when there is no explicit description. Ordinary Tasks keeps its existing body syntax.
+
+In settings, **Comment placement (Abyss)** offers Description only, Comment field only, or Both (default). Many clients do not display the standard COMMENT property. Description and Both append a clearly delimited dated comment section to DESCRIPTION; comment text retains its original Markdown. In Both, COMMENT is authoritative while present and the visible copy recovers comments if all COMMENT properties are dropped by a client. To delete every comment in Both, delete them in Obsidian (or remove both representations remotely). Description-only comments can be edited in the generated section if the client preserves its format. The section is parsed separately from the actual description, so repeated syncs do not duplicate local comments. Do not remove or alter its boundary labels. Timer history remains local.
