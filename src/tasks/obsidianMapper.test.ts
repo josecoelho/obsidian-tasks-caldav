@@ -117,6 +117,14 @@ describe('ObsidianMapper', () => {
       expect(mapper.toCommonTask(task, 'id').title).toBe('Order beans');
     });
 
+    it('should clean emoji tags from description', () => {
+      const tags = ['#🔴/office', '#❤️', '#👩🏽‍💻', '#🇩🇪', '#work🔥'];
+      const task = makeTask({ description: `Send letter ${tags.join(' ')}`, tags });
+      const common = mapper.toCommonTask(task, 'id');
+      expect(common.title).toBe('Send letter');
+      expect(common.tags).toEqual(['🔴/office', '❤️', '👩🏽‍💻', '🇩🇪', 'work🔥']);
+    });
+
     it('should keep issue references like #42 in the title', () => {
       const task = makeTask({ description: 'Fix #42 and #1', tags: [] });
       expect(mapper.toCommonTask(task, 'id').title).toBe('Fix #42 and #1');
@@ -498,6 +506,21 @@ describe('ObsidianMapper', () => {
     function countOccurrences(haystack: string, needle: string): number {
       return haystack.split(needle).length - 1;
     }
+
+    it('keeps an emoji tag single across two sync cycles', () => {
+      let task = makeTask({
+        description: 'Send letter #🔴/office #sync',
+        tags: ['#🔴/office', '#sync'],
+      });
+
+      for (let cycle = 0; cycle < 2; cycle++) {
+        const common = mapper.toCommonTask(task, 'id-1');
+        expect(common.title).toBe('Send letter');
+        const md = mapper.toMarkdown(common, { syncTag: '#sync' });
+        expect(countOccurrences(md, '#🔴/office')).toBe(1);
+        task = reparse(md);
+      }
+    });
 
     it('keeps a Korean tag single across two sync cycles', () => {
       let task = makeTask({
