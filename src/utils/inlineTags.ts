@@ -4,9 +4,12 @@
  * on serialization, so a tag left in the title gains a copy every sync.
  *
  * Matches tags in any script (#house, #프로그램/자바, #café), including
- * nested tags (#work/java), but not numeric references like #42.
+ * nested tags (#work/java) and emoji tags (#🔴/office), but not numeric
+ * references like #42.
  */
-const TAG_NAME = '[\\p{L}][\\p{L}\\p{N}_/-]*';
+const EMOJI = '\\p{Extended_Pictographic}\\p{Regional_Indicator}';
+const EMOJI_JOINERS = '\\p{M}\\p{Emoji_Modifier}\\u200D';
+const TAG_NAME = `[\\p{L}${EMOJI}][\\p{L}\\p{N}${EMOJI}${EMOJI_JOINERS}_/-]*`;
 const INLINE_TAG = new RegExp(`#${TAG_NAME}`, 'gu');
 const LEADING_TAG_NAME = new RegExp(`^${TAG_NAME}`, 'u');
 
